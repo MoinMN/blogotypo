@@ -55,11 +55,7 @@ export const metadata = {
   robots: {
     index: true,
     follow: true,
-  },
-
-  other: {
-    monetag: "aae9d184f9bfef3ade113f1d0fdab8c1",
-  },
+  }
 };
 
 export default function RootLayout({ children }) {
@@ -102,7 +98,6 @@ export default function RootLayout({ children }) {
           strategy="afterInteractive"
         />
         <script src="https://kit.fontawesome.com/93f8c5dee5.js" crossOrigin="anonymous"></script>
-        <script src="https://quge5.com/88/tag.min.js" data-zone="276850" async data-cfasync="false"></script>
       </body>
     </html>
   );
