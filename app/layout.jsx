@@ -2,8 +2,8 @@ import "@styles/globals.css";
 import ReduxProvider from "@redux/provider";
 import AuthProvider from "@context/AuthProvider";
 import { UIProvider } from "@/context/UIContext";
-// import { Analytics } from "@vercel/analytics/react"
-// import { SpeedInsights } from '@vercel/speed-insights/next';
+import { Analytics } from "@vercel/analytics/react"
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import ScrollToTop from "@components/ScrollToTop";
 import Script from "next/script";
 import GoogleOneTap from "@components/GoogleOneTap";
