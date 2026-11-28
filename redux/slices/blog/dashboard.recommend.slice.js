@@ -10,7 +10,11 @@ export const fetchDashboardRecommendBlog = createAsyncThunk(
   "dashboardRecommendBlog/fetchAll",
   async (argBlogLimit, { rejectWithValue }) => {
     try {
-      const blogLimit = argBlogLimit || process.env.NEXT_PUBLIC_BLOG_LIMIT;
+      const blogLimit =
+        Number(argBlogLimit) ||
+        Number(process.env.NEXT_PUBLIC_BLOG_LIMIT) ||
+        10;
+
       const blogCategoryLimit = 5;
 
       const [
@@ -18,41 +22,49 @@ export const fetchDashboardRecommendBlog = createAsyncThunk(
         topRatedResponse,
         latestResponse,
         topCreatorResponse,
-        categoryResponse
+        categoryResponse,
       ] = await Promise.all([
-        getPopularBlogs({ blogLimit: limit }),
-        getTopRatedBlogs({ blogLimit: limit }),
+        getPopularBlogs({ blogLimit }),
+        getTopRatedBlogs({ blogLimit }),
         getLatestBlogs({ blogLimit }),
         getTopCreatorBlogs({ blogLimit }),
         getBlogsByCategory({ blogLimit, blogCategoryLimit }),
       ]);
 
+      // Check whether all Server Actions succeeded
+      const responses = [
+        trendingResponse,
+        topRatedResponse,
+        latestResponse,
+        topCreatorResponse,
+        categoryResponse,
+      ];
 
-      const trendingBlogs = await trendingResponse.json();
-      const topRatedBlogs = await topRatedResponse.json();
-      const latestBlogs = await latestResponse.json();
-      const topCreatorBlogs = await topCreatorResponse.json();
-      const categoryBlogs = await categoryResponse.json();
+      const failedResponse = responses.find(
+        (response) => !response?.success
+      );
 
-      if (
-        !trendingResponse.ok ||
-        !topRatedResponse.ok ||
-        !latestResponse.ok ||
-        !topCreatorResponse.ok ||
-        !categoryResponse.ok
-      ) {
-        return rejectWithValue("Failed to load recommended blogs.");
+      if (failedResponse) {
+        console.error("Recommendation error:", failedResponse);
+
+        return rejectWithValue(
+          failedResponse.msg || "Failed to load recommended blogs."
+        );
       }
 
       return {
-        trendingBlogs,
-        topRatedBlogs,
-        latestBlogs,
-        topCreatorBlogs,
-        categoryBlogs
+        trendingBlogs: trendingResponse.data || [],
+        topRatedBlogs: topRatedResponse.data || [],
+        latestBlogs: latestResponse.data || [],
+        topCreatorBlogs: topCreatorResponse.data || [],
+        categoryBlogs: categoryResponse.data || [],
       };
     } catch (error) {
-      return rejectWithValue(error.message);
+      console.error("Dashboard recommendation error:", error);
+
+      return rejectWithValue(
+        error.message || "Failed to load recommended blogs."
+      );
     }
   }
 );

@@ -31,7 +31,7 @@ const DashboardPage = () => {
     if (!dashboardRecommendBlogCacheLoaded) {
       dispatch(fetchDashboardRecommendBlog(null));
     }
-  }, []);
+  }, [dispatch, dashboardRecommendBlogCacheLoaded]);
 
   const fadeInUp = {
     hidden: { opacity: 0, y: 50 },

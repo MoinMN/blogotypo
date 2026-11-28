@@ -11,60 +11,76 @@ export const fetchFullBlogData = createAsyncThunk(
   "blogCache/fetchFullBlogData",
   async ({ slug }, { rejectWithValue }) => {
     try {
-      // Main blog request
-      const blogRes = await getBlogBySlug(slug);
-      const blogData = await blogRes.json();
+      // Fetch main blog
+      const blogResponse = await getBlogBySlug(slug);
 
-      if (!blogRes.ok) return rejectWithValue("Failed to load blog data.");
+      if (!blogResponse?.success) {
+        return rejectWithValue(blogResponse?.msg || "Failed to load blog data.");
+      }
+
+      const blogData = blogResponse.data;
 
       const blogId = blogData?._id;
       const creatorId = blogData?.creator?._id;
       const limit = 3;
 
-      // Parallel recommended calls
+      if (!blogId || !creatorId) {
+        return rejectWithValue("Blog or creator data is missing.");
+      }
+
+      // Fetch recommendations in parallel
       const [
         trendingRes,
         topRatedRes,
         latestRes,
         relatedRes,
-        userTopRes
+        userTopRes,
       ] = await Promise.all([
         getPopularBlogs({ blogLimit: limit }),
         getTopRatedBlogs({ blogLimit: limit }),
-        getLatestBlogs({ blogLimit }),
-        getRelatedBlogs({ blogId }),
-        getUserTopBlogs({ blogId, userId: creatorId, })
+        getLatestBlogs({ blogLimit: limit }),
+        getRelatedBlogs({ blogId, blogLimit: limit }),
+        getUserTopBlogs({ blogId, userId: creatorId, blogLimit: limit }),
       ]);
 
-      const trendingBlogs = await trendingRes.json();
-      const topRatedBlogs = await topRatedRes.json();
-      const latestBlogs = await latestRes.json();
-      const relatedBlogs = await relatedRes.json();
-      const userTopBlogs = await userTopRes.json();
+      // Check Server Action responses
+      const responses = [
+        trendingRes,
+        topRatedRes,
+        latestRes,
+        relatedRes,
+        userTopRes,
+      ];
 
-      if (
-        !trendingRes.ok ||
-        !topRatedRes.ok ||
-        !latestRes.ok ||
-        !relatedRes.ok ||
-        !userTopRes.ok
-      ) {
-        return rejectWithValue("Failed loading recommended blogs.");
+      const failedResponse = responses.find(
+        (response) => !response?.success
+      );
+
+      if (failedResponse) {
+        console.error("Recommendation error:", failedResponse);
+
+        return rejectWithValue(
+          failedResponse.msg || "Failed loading recommended blogs."
+        );
       }
 
       return {
         slug,
         blogData,
         recommended: {
-          trendingBlogs,
-          topRatedBlogs,
-          latestBlogs,
-          relatedBlogs,
-          userTopBlogs
-        }
+          trendingBlogs: trendingRes.data || [],
+          topRatedBlogs: topRatedRes.data || [],
+          latestBlogs: latestRes.data || [],
+          relatedBlogs: relatedRes.data || [],
+          userTopBlogs: userTopRes.data || [],
+        },
       };
     } catch (err) {
-      return rejectWithValue(err.message);
+      console.error("Full blog fetch error:", err);
+
+      return rejectWithValue(
+        err.message || "Failed to load full blog data."
+      );
     }
   }
 );
