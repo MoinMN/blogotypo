@@ -14,7 +14,6 @@ export default function robots() {
           "/docs/license",
           "/docs/privacy-policy",
           "/docs/term-and-conditions",
-          "/api/blog/",
           "/api/auth/session",
         ],
         disallow: [

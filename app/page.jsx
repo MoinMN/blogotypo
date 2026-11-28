@@ -10,24 +10,21 @@ import Explore from "./_components/Explore";
 import WhyBlogotypo from "./_components/WhyBlogotypo";
 
 import Footer from "@components/Footer";
-// import HomeLoading from "./_components/Loading";
 import ExploreSkeleton from "@components/Skeletons/ExploreSkeleton";
+import { getPopularBlogs } from "@actions/blog/recommend/getPopularBlogs";
 
 const Home = () => {
   const [popularBlogs, setPopularBlogs] = useState([]);
 
   const fetchPopularBlogs = async () => {
     try {
-      const response = await fetch(`/api/blog/recommend/popular?blogLimit=10`, {
-        method: "GET",
-      });
-      const data = await response.json();
+      const result = await getPopularBlogs({ blogLimit: 10 });
 
-      if (response.ok) {
-        setPopularBlogs(data);
+      if (result.success) {
+        setPopularBlogs(result.data);
       }
     } catch (error) {
-      console.log("error while fetch popular blogs", error);
+      console.log("Error while fetching popular blogs:", error);
     }
   };
 
