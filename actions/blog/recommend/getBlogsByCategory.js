@@ -23,6 +23,11 @@ export async function getBlogsByCategory({
 
     const blogsByCategory = await Blog.aggregate([
       {
+        $match: {
+          creatorBanned: { $ne: true },
+        },
+      },
+      {
         $addFields: {
           viewsCount: {
             $size: { $ifNull: ["$viewedBy", []] },

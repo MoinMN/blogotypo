@@ -5,7 +5,7 @@ import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import cloudinary from "@utils/cloudinary";
 import { getServerSession } from "next-auth";
-import { sanitizeBlogContent } from "@utils/sanitizeBlogContent";
+import { sanitizeBlogContent } from "@utils/blog/sanitizeBlogContent";
 import mongoose from "mongoose";
 
 // Get authenticated user

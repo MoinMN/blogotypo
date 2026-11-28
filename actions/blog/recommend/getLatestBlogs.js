@@ -20,7 +20,7 @@ export async function getLatestBlogs({ blogId = null, blogLimit = 3 } = {}) {
 
     const safeLimit = Math.min(limit, 50);
 
-    const query = {};
+    const query = { creatorBanned: { $ne: true } };
 
     if (blogId) {
       if (!mongoose.isValidObjectId(blogId)) {

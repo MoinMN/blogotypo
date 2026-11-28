@@ -34,7 +34,10 @@ export async function getRelatedBlogs({ blogId, blogLimit = 3 } = {}) {
 
     await connectMongoDB();
 
-    const blog = await Blog.findById(blogId)
+    const blog = await Blog.findOne({
+      _id: blogId,
+      creatorBanned: { $ne: true },
+    })
       .select("categories")
       .lean();
 
@@ -56,6 +59,7 @@ export async function getRelatedBlogs({ blogId, blogLimit = 3 } = {}) {
     const relatedBlogs = await Blog.find({
       categories: { $in: blog.categories },
       _id: { $ne: blog._id },
+      creatorBanned: { $ne: true },
     })
       .select("_id title thumbnail_image date slug")
       .sort({ date: -1 })

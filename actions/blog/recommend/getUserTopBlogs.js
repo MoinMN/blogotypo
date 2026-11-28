@@ -48,6 +48,7 @@ export async function getUserTopBlogs({
 
     const matchStage = {
       creator: new mongoose.Types.ObjectId(userId),
+      creatorBanned: { $ne: true }
     };
 
     if (blogId) {

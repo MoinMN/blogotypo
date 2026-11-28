@@ -17,7 +17,9 @@ export async function getTopCreatorBlogs({ blogLimit = 3 } = {}) {
 
     await connectMongoDB();
 
-    const blogs = await Blog.find()
+    const blogs = await Blog.find({
+      creatorBanned: { $ne: true },
+    })
       .populate({
         path: "creator",
         match: { top_creator: true },

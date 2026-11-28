@@ -1,21 +1,44 @@
-import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { createApi } from "@reduxjs/toolkit/query/react";
+import { getMyBlogs } from "@actions/blog/get/getMyBlogs";
+import {
+  createBlog,
+  updateBlog,
+  deleteBlog as deleteBlogAction,
+} from "@actions/blog/manageBlog";
 
 export const myBlogsApi = createApi({
   reducerPath: "myBlogsApi",
 
-  baseQuery: fetchBaseQuery({
-    baseUrl: "/api",
-  }),
+  baseQuery: async () => ({ data: null }),
 
   tagTypes: ["MyBlogs"],
 
   endpoints: (builder) => ({
-    // =========================
-    // GET BLOGS (PAGINATION)
-    // =========================
+    // GET MY BLOGS
     getMyBlogs: builder.query({
-      query: ({ page = 1, limit = 10 }) =>
-        `/blog/my?page=${page}&limit=${limit}`,
+      queryFn: async ({ page = 1, limit = 10 } = {}) => {
+        try {
+          const result = await getMyBlogs({ page, limit });
+
+          if (!result.success) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: result.msg,
+              },
+            };
+          }
+
+          return { data: result };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: error.message,
+            },
+          };
+        }
+      },
 
       providesTags: (result) =>
         result
@@ -31,14 +54,31 @@ export const myBlogsApi = createApi({
       keepUnusedDataFor: 60,
     }),
 
-    // =========================
     // DELETE BLOG
-    // =========================
     deleteMyBlog: builder.mutation({
-      query: (id) => ({
-        url: `/blog/${id}`,
-        method: "DELETE",
-      }),
+      queryFn: async (id) => {
+        try {
+          const result = await deleteBlogAction(id);
+
+          if (!result.success) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: result.msg,
+              },
+            };
+          }
+
+          return { data: result };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: error.message,
+            },
+          };
+        }
+      },
 
       invalidatesTags: (result, error, id) => [
         { type: "MyBlogs", id },
@@ -46,31 +86,64 @@ export const myBlogsApi = createApi({
       ],
     }),
 
-    // =========================
     // ADD BLOG
-    // =========================
     addMyBlog: builder.mutation({
-      query: (newBlog) => ({
-        url: `/blog`,
-        method: "POST",
-        body: newBlog,
-      }),
+      queryFn: async (formData) => {
+        try {
+          const result = await createBlog(formData);
+
+          if (!result.success) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: result.msg,
+              },
+            };
+          }
+
+          return { data: result };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: error.message,
+            },
+          };
+        }
+      },
 
       invalidatesTags: [{ type: "MyBlogs", id: "LIST" }],
     }),
 
-    // =========================
     // UPDATE BLOG
-    // =========================
     updateMyBlog: builder.mutation({
-      query: ({ id, ...body }) => ({
-        url: `/blog/${id}`,
-        method: "PUT",
-        body,
-      }),
+      queryFn: async ({ id, formData }) => {
+        try {
+          const result = await updateBlog(formData);
+
+          if (!result.success) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: result.msg,
+              },
+            };
+          }
+
+          return { data: result };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: error.message,
+            },
+          };
+        }
+      },
 
       invalidatesTags: (result, error, { id }) => [
         { type: "MyBlogs", id },
+        { type: "MyBlogs", id: "LIST" },
       ],
     }),
   }),

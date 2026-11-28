@@ -41,7 +41,10 @@ export async function getBlogForEdit(id) {
     }
 
     // Find blog
-    const blog = await Blog.findById(id).lean();
+    const blog = await Blog.findOne({
+      _id: id,
+      creatorBanned: { $ne: true },
+    }).lean();
 
     if (!blog || blog.creator.toString() !== user._id.toString()) {
       return {

@@ -21,7 +21,7 @@ export async function getPopularBlogs({ blogId = null, blogLimit = 3 } = {}) {
 
     const safeLimit = Math.min(limit, 50);
 
-    const matchStage = {};
+    const matchStage = { creatorBanned: { $ne: true } };
 
     if (blogId) {
       if (!mongoose.isValidObjectId(blogId)) {

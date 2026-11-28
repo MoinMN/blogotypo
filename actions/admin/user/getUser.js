@@ -32,8 +32,9 @@ export async function getUsers() {
 
     const users = await User.find({ role: "user" })
       .select(
-        "_id name email provider image top_creator createdAt"
+        "_id name email provider image top_creator createdAt isBanned bannedBy banReason bannedAt"
       )
+      .populate("bannedBy", "email name")
       .sort({ createdAt: -1 })
       .lean();
 

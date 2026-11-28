@@ -1,5 +1,6 @@
-import { Schema, model, models } from 'mongoose';
-import getISTTime from '@lib/time-ist';
+
+import { Schema, model, models } from "mongoose";
+import getISTTime from "@lib/time-ist";
 
 const UserSchema = new Schema({
   email: {
@@ -19,11 +20,13 @@ const UserSchema = new Schema({
   },
   image: {
     type: String,
-    default: process.env.NEXT_PUBLIC_NEXTAUTH_URL + '/profiles/default/default_avatar.jpg',
+    default:
+      process.env.NEXT_PUBLIC_NEXTAUTH_URL +
+      "/profiles/default/default_avatar.jpg",
   },
   role: {
     type: String,
-    enum: ['user', 'admin'],
+    enum: ["user", "admin"],
     required: true,
   },
   top_creator: {
@@ -36,9 +39,29 @@ const UserSchema = new Schema({
   },
   otp: {
     type: Number,
-  }
+  },
+
+  isBanned: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
+  bannedAt: {
+    type: Date,
+    default: null,
+  },
+  banReason: {
+    type: String,
+    default: null,
+    maxlength: 500,
+  },
+  bannedBy: {
+    type: Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
 });
 
-const User = models.User || model('User', UserSchema);
+const User = models.User || model("User", UserSchema);
 
 export default User;

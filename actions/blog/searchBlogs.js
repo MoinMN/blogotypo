@@ -62,11 +62,16 @@ export async function searchBlogs({
         const userIds = users.map((user) => user._id);
 
         query = {
-          $or: [
-            { title: regex },
-            { content: regex },
-            { categories: regex },
-            { creator: { $in: userIds } },
+          $and: [
+            { creatorBanned: { $ne: true } },
+            {
+              $or: [
+                { title: regex },
+                { content: regex },
+                { categories: regex },
+                { creator: { $in: userIds } },
+              ],
+            },
           ],
         };
       }

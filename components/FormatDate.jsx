@@ -1,20 +1,3 @@
-// export const formatDateForBlog = (timestamp) => {
-//   const istDate = new Date(
-//     new Date(timestamp).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-//   );
-
-//   const hours = istDate.getHours();
-//   const minutes = istDate.getMinutes().toString().padStart(2, '0');
-//   const ampm = hours >= 12 ? 'pm' : 'am';
-//   const formattedHours = hours % 12 || 12;
-
-//   const day = istDate.getDate();
-//   const month = istDate.toLocaleString('default', { month: 'long' });
-//   const year = istDate.getFullYear();
-
-//   return `${formattedHours}:${minutes}${ampm}, ${day} ${month} ${year}`;
-// };
-
 export const formatDateForBlog = (timestamp) => {
   const date = new Date(timestamp);
 
@@ -59,16 +42,30 @@ export const formatDateForComment = (timestamp) => {
 };
 
 export const formatDateForAdmin = (timestamp) => {
-  const istDate = new Date(
-    new Date(timestamp).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
+  const date = new Date(timestamp);
 
-  const hours = istDate.getHours().toString().padStart(2, '0');
-  const minutes = istDate.getMinutes().toString().padStart(2, '0');
-  const day = istDate.getDate().toString().padStart(2, '0');
-  const month = (istDate.getMonth() + 1).toString().padStart(2, '0');
-  const year = istDate.getFullYear();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(date);
 
-  return `${hours}:${minutes}, ${day}/${month}/${year}`;
+  const get = (type) => parts.find((p) => p.type === type).value;
+
+  return `${get("hour")}:${get("minute")}, ${get("day")}/${get("month")}/${get("year")}`;
 };
 
+export const formatShortDateForAdmin = (timestamp) => {
+  const date = new Date(timestamp);
+
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+};

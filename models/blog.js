@@ -31,6 +31,11 @@ const BlogSchema = new Schema({
     type: Date,
     default: getISTTime, // for IST time
   },
+  creatorBanned: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
   reviews: [{
     user: {
       type: Schema.Types.ObjectId,

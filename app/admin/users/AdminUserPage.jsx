@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Table from "react-bootstrap/Table";
 import Form from "react-bootstrap/Form";
 import Image from "next/image";
@@ -11,7 +11,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 import TableSkeleton from "@components/Skeletons/TableSkeleton";
-import { formatDateForAdmin } from "@components/FormatDate";
+import { formatDateForAdmin, formatShortDateForAdmin } from "@components/FormatDate";
 import {
   exportUsersContactsToExcel,
   exportUsersContactsToPDF,
@@ -22,10 +22,152 @@ import { bulkToggleVerify } from "@actions/admin/user/bulkToggleVerify";
 import { bulkDeleteUsers } from "@actions/admin/user/bulkDeleteUsers";
 import { deleteUser } from "@actions/admin/user/deleteUser";
 import { getUsers } from "@actions/admin/user/getUser";
+import OverlayTrigger from "react-bootstrap/OverlayTrigger";
+import Tooltip from "react-bootstrap/Tooltip";
+import Modal from "react-bootstrap/Modal";
+import { bulkBan, bulkUnban } from "@actions/admin/user/bulkUserBan";
+
+/* ---------------------------------- */
+/* Bulk actions dropdown (⋮)          */
+/* ---------------------------------- */
+const BulkActionsMenu = ({
+  disabled,
+  onVerify,
+  onUnverify,
+  onBan,
+  onUnban,
+  onDelete,
+}) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  const items = [
+    {
+      label: "Verify",
+      icon: "fa-solid fa-circle-check",
+      color: "text-emerald-500",
+      onClick: onVerify,
+    },
+    {
+      label: "Unverify",
+      icon: "fa-solid fa-circle-xmark",
+      color: "text-amber-500",
+      onClick: onUnverify,
+    },
+    { divider: true },
+    {
+      label: "Ban",
+      icon: "fa-solid fa-ban",
+      color: "text-orange-500",
+      onClick: onBan,
+    },
+    {
+      label: "Unban",
+      icon: "fa-solid fa-user-check",
+      color: "text-sky-500",
+      onClick: onUnban,
+    },
+    { divider: true },
+    {
+      label: "Delete",
+      icon: "fa-solid fa-trash-can",
+      color: "text-rose-500",
+      onClick: onDelete,
+      danger: true,
+    },
+  ];
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={disabled ? "Select users first" : "Bulk actions"}
+        className="
+          w-9 h-9 rounded-xl
+          flex items-center justify-center
+          bg-gray-200 dark:bg-gray-100/[0.06]
+          text-gray-700 dark:text-gray-200
+          hover:bg-gray-300 dark:hover:bg-gray-100/[0.1]
+          disabled:opacity-40 disabled:cursor-not-allowed
+          transition-all
+        "
+      >
+        <i className="fa-solid fa-ellipsis-vertical" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="
+            absolute right-0 mt-2 w-48 z-50 p-1.5
+            rounded-xl
+            border border-gray-200 dark:border-gray-100/[0.08]
+            bg-white dark:bg-[#0f172a]
+            shadow-xl shadow-black/20
+          "
+        >
+          {items.map((item, i) =>
+            item.divider ? (
+              <div
+                key={`d-${i}`}
+                className="my-1.5 h-px bg-gray-200 dark:bg-gray-100/[0.08]"
+              />
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className={`
+                  w-full flex items-center gap-2.5
+                  px-3 py-2 rounded-lg
+                  text-sm text-left transition-colors
+                  ${item.danger
+                    ? "text-rose-500 hover:bg-rose-500/10"
+                    : "text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-100/[0.06]"
+                  }
+                `}
+              >
+                <i className={`${item.icon} ${item.color} w-4 text-center`} />
+                {item.label}
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const AdminUserPage = () => {
-
-
   const { showAlert, showModal } = useUI();
 
   const router = useRouter();
@@ -41,24 +183,25 @@ const AdminUserPage = () => {
 
   const [search, setSearch] = useState(queryText);
 
-  const [currentPage, setCurrentPage] =
-    useState(queryPage);
+  const [currentPage, setCurrentPage] = useState(queryPage);
 
-  const [itemsPerPage, setItemsPerPage] =
-    useState(queryLimit);
+  const [itemsPerPage, setItemsPerPage] = useState(queryLimit);
 
-  const [showSkeleton, setShowSkeleton] =
-    useState(true);
+  const [showSkeleton, setShowSkeleton] = useState(true);
 
-  const [isSearching, setIsSearching] =
-    useState(false);
+  const [isSearching, setIsSearching] = useState(false);
 
   // selection
-  const [isSelectionMode, setIsSelectionMode] =
-    useState(false);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
 
-  const [selectedUsers, setSelectedUsers] =
-    useState([]);
+  const [selectedUsers, setSelectedUsers] = useState([]);
+
+  // ban reason modal
+  const [banModal, setBanModal] = useState({
+    show: false,
+    reason: "",
+    loading: false,
+  });
 
   // update user
   const [isUpdating, setIsUpdating] = useState({
@@ -66,7 +209,7 @@ const AdminUserPage = () => {
     top_creator: false,
   });
 
-  // fetch users  
+  // fetch users
   const fetchUsers = async () => {
     try {
       const result = await getUsers();
@@ -76,10 +219,7 @@ const AdminUserPage = () => {
         return;
       }
 
-      showAlert(
-        result.msg || "Failed to fetch users!",
-        "danger"
-      );
+      showAlert(result.msg || "Failed to fetch users!", "danger");
     } catch (error) {
       console.log("Error while fetching users data:", error);
 
@@ -100,15 +240,9 @@ const AdminUserPage = () => {
         const text = queryText.toLowerCase();
 
         return (
-          user?.name
-            ?.toLowerCase()
-            ?.includes(text) ||
-          user?.email
-            ?.toLowerCase()
-            ?.includes(text) ||
-          user?.provider
-            ?.toLowerCase()
-            ?.includes(text)
+          user?.name?.toLowerCase()?.includes(text) ||
+          user?.email?.toLowerCase()?.includes(text) ||
+          user?.provider?.toLowerCase()?.includes(text)
         );
       });
     }
@@ -118,17 +252,12 @@ const AdminUserPage = () => {
 
   // pagination users
   const paginatedUsers = useMemo(() => {
-    const start =
-      (currentPage - 1) * itemsPerPage;
+    const start = (currentPage - 1) * itemsPerPage;
 
     const end = start + itemsPerPage;
 
     return filteredUsers.slice(start, end);
-  }, [
-    filteredUsers,
-    currentPage,
-    itemsPerPage,
-  ]);
+  }, [filteredUsers, currentPage, itemsPerPage]);
 
   // search
   const handleSearch = (e) => {
@@ -136,9 +265,7 @@ const AdminUserPage = () => {
 
     setIsSearching(true);
 
-    const params = new URLSearchParams(
-      searchParams
-    );
+    const params = new URLSearchParams(searchParams);
 
     if (search.trim()) {
       params.set("text", search);
@@ -149,9 +276,7 @@ const AdminUserPage = () => {
     params.set("page", 1);
     params.set("limit", itemsPerPage);
 
-    router.push(
-      `${pathname}?${params.toString()}`
-    );
+    router.push(`${pathname}?${params.toString()}`);
 
     setCurrentPage(1);
 
@@ -164,16 +289,12 @@ const AdminUserPage = () => {
   const handlePageChange = (page) => {
     setCurrentPage(page);
 
-    const params = new URLSearchParams(
-      searchParams
-    );
+    const params = new URLSearchParams(searchParams);
 
     params.set("page", page);
     params.set("limit", itemsPerPage);
 
-    router.push(
-      `${pathname}?${params.toString()}`
-    );
+    router.push(`${pathname}?${params.toString()}`);
   };
 
   // limit
@@ -184,59 +305,48 @@ const AdminUserPage = () => {
 
     setCurrentPage(1);
 
-    const params = new URLSearchParams(
-      searchParams
-    );
+    const params = new URLSearchParams(searchParams);
 
     params.set("limit", value);
     params.set("page", 1);
 
-    router.push(
-      `${pathname}?${params.toString()}`
-    );
+    router.push(`${pathname}?${params.toString()}`);
   };
 
   // select user
   const handleSelectUser = (id) => {
     setSelectedUsers((prev) =>
       prev.includes(id)
-        ? prev.filter(
-          (userId) => userId !== id
-        )
+        ? prev.filter((userId) => userId !== id)
         : [...prev, id]
     );
   };
 
   // select all
   const handleSelectAll = () => {
-    const currentIds = paginatedUsers.map(
-      (user) => user._id
-    );
+    const currentIds = paginatedUsers.map((user) => user._id);
 
-    const allSelected = currentIds.every(
-      (id) => selectedUsers.includes(id)
+    const allSelected = currentIds.every((id) =>
+      selectedUsers.includes(id)
     );
 
     if (allSelected) {
       setSelectedUsers((prev) =>
-        prev.filter(
-          (id) => !currentIds.includes(id)
-        )
+        prev.filter((id) => !currentIds.includes(id))
       );
     } else {
-      setSelectedUsers((prev) => [
-        ...new Set([
-          ...prev,
-          ...currentIds,
-        ]),
-      ]);
+      setSelectedUsers((prev) => [...new Set([...prev, ...currentIds])]);
     }
   };
 
+  // exit selection mode
+  const resetSelection = () => {
+    setSelectedUsers([]);
+    setIsSelectionMode(false);
+  };
+
   // bulk verify
-  const handleBulkVerify = async (
-    verified
-  ) => {
+  const handleBulkVerify = async (verified) => {
     if (!selectedUsers.length) return;
 
     showModal({
@@ -247,9 +357,7 @@ const AdminUserPage = () => {
 
       actionBtn: "Confirm",
 
-      actionBtnVariant: verified
-        ? "success"
-        : "warning",
+      actionBtnVariant: verified ? "success" : "warning",
 
       confirmAction: async () => {
         try {
@@ -265,25 +373,117 @@ const AdminUserPage = () => {
             );
 
             fetchUsers();
-
-            setSelectedUsers([]);
-            setIsSelectionMode(false);
+            resetSelection();
 
             return;
           }
 
-          showAlert(
-            data.msg || "Failed to update users!",
-            "danger"
-          );
+          showAlert(data.msg || "Failed to update users!", "danger");
         } catch (error) {
           console.log(error);
 
           showAlert("Internal Server Error!", "danger");
         }
       },
-
     });
+  };
+
+  // helper: builds the toast message from the server result
+  const buildBulkResult = (data, countKey, verb) => {
+    const done = data?.[countKey] ?? 0;
+    const skipped = data?.skippedCount ?? 0;
+    const invalid = data?.invalidCount ?? 0;
+
+    const extras = [];
+    if (skipped) extras.push(`${skipped} skipped (admin/self)`);
+    if (invalid) extras.push(`${invalid} invalid`);
+
+    const base = `${done} user(s) ${verb} successfully!`;
+
+    return {
+      // nothing changed -> warning instead of success
+      type: done === 0 ? "warning" : "success",
+      msg: extras.length ? `${base} ${extras.join(", ")}.` : base,
+    };
+  };
+
+  // bulk ban / unban
+  const handleBulkBan = (banned) => {
+    if (!selectedUsers.length) return;
+
+    // BAN -> open the reason popup
+    if (banned) {
+      setBanModal({ show: true, reason: "", loading: false });
+      return;
+    }
+
+    // UNBAN -> normal confirmation
+    showModal({
+      title: "Confirmation",
+      body: `Do you really want to unban ${selectedUsers.length} users?`,
+      actionBtn: "Unban",
+      actionBtnVariant: "success",
+      confirmAction: async () => {
+        try {
+          const data = await bulkUnban(selectedUsers);
+
+          if (data.success) {
+            const { type, msg } = buildBulkResult(
+              data,
+              "unbannedCount",
+              "unbanned"
+            );
+
+            showAlert(msg, type);
+            fetchUsers();
+            resetSelection();
+            return;
+          }
+
+          showAlert(data.msg || "Failed to unban users!", "danger");
+        } catch (error) {
+          console.log(error);
+          showAlert("Internal Server Error!", "danger");
+        }
+      },
+    });
+  };
+
+  // confirm ban (called from the reason popup)
+  const handleConfirmBan = async () => {
+    const reason = banModal.reason.trim();
+
+    if (!reason) {
+      showAlert("Please enter a ban reason!", "warning");
+      return;
+    }
+
+    setBanModal((prev) => ({ ...prev, loading: true }));
+
+    try {
+      const data = await bulkBan(selectedUsers, reason);
+
+      if (data.success) {
+        const { type, msg } = buildBulkResult(
+          data,
+          "bannedCount",
+          "banned"
+        );
+
+        showAlert(msg, type);
+        setBanModal({ show: false, reason: "", loading: false });
+        fetchUsers();
+        resetSelection();
+        return;
+      }
+
+      showAlert(data.msg || "Failed to ban users!", "danger");
+    } catch (error) {
+      console.log(error);
+      showAlert("Internal Server Error!", "danger");
+    }
+
+    setBanModal((prev) => ({ ...prev, loading: false }));
   };
 
   // bulk delete
@@ -312,105 +512,22 @@ const AdminUserPage = () => {
             );
 
             setUsers((prev) =>
-              prev.filter(
-                (user) => !selectedUsers.includes(user._id)
-              )
+              prev.filter((user) => !selectedUsers.includes(user._id))
             );
 
-            setSelectedUsers([]);
-            setIsSelectionMode(false);
+            resetSelection();
 
             return;
           }
 
-          showAlert(
-            data.msg || "Failed to delete users!",
-            "danger"
-          );
+          showAlert(data.msg || "Failed to delete users!", "danger");
         } catch (error) {
           console.log(error);
 
           showAlert("Internal Server Error!", "danger");
         }
       },
-
     });
-  };
-
-  // save user  
-  const handleSaveUserData = async () => {
-    try {
-      const data = await updateUser(isUpdating);
-
-      if (data.success) {
-        showAlert(
-          data.msg || "User updated successfully!",
-          "success"
-        );
-
-        fetchUsers();
-
-        setIsUpdating({
-          id: "",
-          top_creator: false,
-        });
-
-        return;
-      }
-
-      showAlert(
-        data.msg || "Failed to update user!",
-        "danger"
-      );
-    } catch (error) {
-      console.log(error);
-
-      showAlert("Internal Server Error!", "danger");
-    }
-  };
-
-  // single delete
-  const handleDelete = (userId, userName) => {
-    showModal({
-      title: "Confirmation",
-
-      body: `Do you really want to delete "${userName}"?`,
-
-      actionBtn: "Delete",
-
-      actionBtnVariant: "danger",
-
-      confirmAction: async () =>
-        await handleConfirmDelete(userId),
-    });
-  };
-
-  const handleConfirmDelete = async (userId) => {
-    try {
-      const data = await deleteUser(userId);
-
-      if (data.success) {
-        showAlert(
-          data.msg || "User deleted successfully!",
-          "success"
-        );
-
-        setUsers((prev) =>
-          prev.filter((user) => user._id !== userId)
-        );
-
-        return;
-      }
-
-      showAlert(
-        data.msg || "Failed to delete user!",
-        "danger"
-      );
-    } catch (error) {
-      console.log(error);
-
-      showAlert("Internal Server Error!", "danger");
-    }
   };
 
   useEffect(() => {
@@ -470,10 +587,7 @@ const AdminUserPage = () => {
 
             <button
               onClick={() =>
-                exportUsersContactsToPDF(
-                  users,
-                  "blogotypo_users"
-                )
+                exportUsersContactsToPDF(users, "blogotypo_users")
               }
               className="
                 px-3 py-2 text-sm
@@ -490,9 +604,7 @@ const AdminUserPage = () => {
           {/* selection */}
           {!isSelectionMode ? (
             <button
-              onClick={() =>
-                setIsSelectionMode(true)
-              }
+              onClick={() => setIsSelectionMode(true)}
               className="
                 px-3 py-2 rounded-xl
                 bg-indigo-600 hover:bg-indigo-500
@@ -504,63 +616,28 @@ const AdminUserPage = () => {
             </button>
           ) : (
             <>
-              <button
-                onClick={() =>
-                  handleBulkVerify(true)
-                }
-                disabled={
-                  selectedUsers.length === 0
-                }
+              <span
                 className="
                   px-3 py-2 rounded-xl
-                  bg-emerald-500 hover:bg-emerald-400
-                  disabled:opacity-40
-                  text-gray-100 text-sm font-medium
-                  transition-all
+                  bg-indigo-500/10
+                  text-indigo-600 dark:text-indigo-300
+                  text-sm font-medium
                 "
               >
-                Verify ({selectedUsers.length})
-              </button>
+                {selectedUsers.length} selected
+              </span>
+
+              <BulkActionsMenu
+                disabled={selectedUsers.length === 0}
+                onVerify={() => handleBulkVerify(true)}
+                onUnverify={() => handleBulkVerify(false)}
+                onBan={() => handleBulkBan(true)}
+                onUnban={() => handleBulkBan(false)}
+                onDelete={handleBulkDelete}
+              />
 
               <button
-                onClick={() =>
-                  handleBulkVerify(false)
-                }
-                disabled={
-                  selectedUsers.length === 0
-                }
-                className="
-                  px-3 py-2 rounded-xl
-                  bg-amber-500 hover:bg-amber-400
-                  disabled:opacity-40
-                  text-gray-100 text-sm font-medium
-                  transition-all
-                "
-              >
-                Unverify
-              </button>
-
-              <button
-                onClick={handleBulkDelete}
-                disabled={
-                  selectedUsers.length === 0
-                }
-                className="
-                  px-3 py-2 rounded-xl
-                  bg-rose-500 hover:bg-rose-400
-                  disabled:opacity-40
-                  text-gray-100 text-sm font-medium
-                  transition-all
-                "
-              >
-                Delete
-              </button>
-
-              <button
-                onClick={() => {
-                  setSelectedUsers([]);
-                  setIsSelectionMode(false);
-                }}
+                onClick={resetSelection}
                 className="
                   px-3 py-2 rounded-xl
                   bg-gray-200 dark:bg-gray-100/[0.06]
@@ -595,9 +672,7 @@ const AdminUserPage = () => {
           <input
             type="text"
             value={search}
-            onChange={(e) =>
-              setSearch(e.target.value)
-            }
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, email or provider..."
             className="
               w-full bg-transparent outline-none
@@ -622,17 +697,15 @@ const AdminUserPage = () => {
               outline-none
             "
           >
-            {[10, 20, 30, 40, 50, 100].map(
-              (num) => (
-                <option
-                  key={num}
-                  value={num}
-                  className="bg-gray-100 dark:bg-[#0f172a] text-gray-800 dark:text-gray-200"
-                >
-                  {num}
-                </option>
-              )
-            )}
+            {[10, 20, 30, 40, 50, 100].map((num) => (
+              <option
+                key={num}
+                value={num}
+                className="bg-gray-100 dark:bg-[#0f172a] text-gray-800 dark:text-gray-200"
+              >
+                {num}
+              </option>
+            ))}
           </select>
 
           <button
@@ -646,9 +719,7 @@ const AdminUserPage = () => {
               transition-all
             "
           >
-            {isSearching
-              ? "Searching..."
-              : "Search"}
+            {isSearching ? "Searching..." : "Search"}
           </button>
         </div>
       </form>
@@ -686,11 +757,8 @@ const AdminUserPage = () => {
                       <Form.Check
                         type="checkbox"
                         onChange={handleSelectAll}
-                        checked={paginatedUsers.every(
-                          (user) =>
-                            selectedUsers.includes(
-                              user._id
-                            )
+                        checked={paginatedUsers.every((user) =>
+                          selectedUsers.includes(user._id)
                         )}
                       />
                     ) : (
@@ -719,203 +787,164 @@ const AdminUserPage = () => {
                   </th>
 
                   <th className="px-3 py-2 !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">
-                    Created
+                    Banned
                   </th>
 
-                  <th className="px-3 py-2 text-center !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">
-                    Action
+                  <th className="px-3 py-2 !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">
+                    Created
                   </th>
                 </tr>
               </thead>
 
               <tbody className="!bg-gray-100 dark:!bg-[#0f172a]">
-                {paginatedUsers?.map(
-                  (user, index) => (
-                    <tr
-                      key={user?._id}
-                      className="
-                        !bg-gray-100 dark:!bg-[#0f172a]
-                        border-b border-gray-200 dark:border-gray-100/[0.05]
-                        hover:!bg-gray-200 dark:hover:!bg-gray-100/[0.04]
-                        transition-all
-                      "
-                    >
-                      <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">
-                        {isSelectionMode ? (
-                          <Form.Check
-                            type="checkbox"
-                            checked={selectedUsers.includes(
-                              user._id
-                            )}
-                            onChange={() =>
-                              handleSelectUser(
-                                user._id
-                              )
-                            }
-                          />
-                        ) : (
-                          index +
-                          1 +
-                          (currentPage - 1) *
-                          itemsPerPage
-                        )}
-                      </td>
-
-                      <td className="px-3 py-2 !bg-transparent">
-                        <Image
-                          src={user?.image}
-                          width={52}
-                          height={52}
-                          alt="User"
-                          className="
-                            rounded-xl
-                            object-cover
-                            border border-gray-200 dark:border-gray-100/[0.08]
-                          "
+                {paginatedUsers?.map((user, index) => (
+                  <tr
+                    key={user?._id}
+                    className="
+                      !bg-gray-100 dark:!bg-[#0f172a]
+                      border-b border-gray-200 dark:border-gray-100/[0.05]
+                      hover:!bg-gray-200 dark:hover:!bg-gray-100/[0.04]
+                      transition-all
+                    "
+                  >
+                    <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">
+                      {isSelectionMode ? (
+                        <Form.Check
+                          type="checkbox"
+                          checked={selectedUsers.includes(user._id)}
+                          onChange={() => handleSelectUser(user._id)}
                         />
-                      </td>
+                      ) : (
+                        index + 1 + (currentPage - 1) * itemsPerPage
+                      )}
+                    </td>
 
-                      <td className="px-3 py-2 !bg-transparent !text-gray-800 dark:!text-gray-100">
-                        <div className="font-medium">
-                          {user?.name}
-                        </div>
-                      </td>
+                    <td className="px-3 py-2 !bg-transparent">
+                      <Image
+                        src={user?.image}
+                        width={52}
+                        height={52}
+                        alt="User"
+                        className="
+                          rounded-xl
+                          object-cover
+                          border border-gray-200 dark:border-gray-100/[0.08]
+                        "
+                      />
+                    </td>
 
-                      <td className="px-3 py-2 !bg-transparent">
-                        <Link
-                          href={`mailto:${user?.email}`}
-                          target="_blank"
+                    <td className="px-3 py-2 !bg-transparent !text-gray-800 dark:!text-gray-100">
+                      <div className="font-medium">{user?.name}</div>
+                    </td>
+
+                    <td className="px-3 py-2 !bg-transparent">
+                      <Link
+                        href={`mailto:${user?.email}`}
+                        target="_blank"
+                        className="
+                          no-underline
+                          text-indigo-600 dark:text-indigo-300
+                          hover:underline
+                          text-sm
+                        "
+                      >
+                        {user?.email}
+                      </Link>
+                    </td>
+
+                    <td className="px-3 py-2 capitalize !bg-transparent !text-gray-700 dark:!text-gray-300">
+                      {user?.provider}
+                    </td>
+
+                    <td className="px-3 py-2 !bg-transparent">
+                      {user?.top_creator ? (
+                        <span
                           className="
-                            no-underline
-                            text-indigo-600 dark:text-indigo-300
-                            hover:underline
-                            text-sm
+                              inline-flex items-center
+                              px-2 py-1 rounded-lg
+                              bg-emerald-100 dark:bg-emerald-500/10
+                              text-emerald-600 dark:text-emerald-400
+                              text-[11px] font-medium
+                            "
+                        >
+                          Verified
+                        </span>
+                      ) : (
+                        <span
+                          className="
+                              inline-flex items-center
+                              px-2 py-1 rounded-lg
+                              bg-rose-100 dark:bg-rose-500/10
+                              text-rose-600 dark:text-rose-400
+                              text-[11px] font-medium
+                            "
+                        >
+                          Unverified
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-3 py-2 !bg-transparent">
+                      {user?.isBanned ? (
+                        <OverlayTrigger
+                          placement="top"
+                          trigger={["hover", "focus"]}
+                          container={document.body}
+                          overlay={
+                            <Tooltip>
+                              <div className="text-start">
+                                <div>
+                                  <strong>Reason:</strong>{" "}
+                                  {user?.banReason || "N/A"}
+                                </div>
+                                <div>
+                                  <strong>Banned By:</strong>{" "}
+                                  {user?.bannedBy?.email || "N/A"}
+                                </div>
+                                <div>
+                                  <strong>Banned At:</strong>{" "}
+                                  {user?.bannedAt
+                                    ? formatShortDateForAdmin(user.bannedAt)
+                                    : "N/A"}
+                                </div>
+                              </div>
+                            </Tooltip>
+                          }
+                        >
+                          <span
+                            className="
+                              inline-flex items-center gap-1.5
+                              px-2 py-1 rounded-lg
+                              bg-rose-100 dark:bg-rose-500/10
+                              text-rose-600 dark:text-rose-400
+                              text-[11px] font-medium cursor-pointer
+                            "
+                            tabIndex={0}
+                          >
+                            Banned
+                            <i className="bi bi-info-circle text-[13px]" />
+                          </span>
+                        </OverlayTrigger>
+                      ) : (
+                        <span
+                          className="
+                            inline-flex items-center
+                            px-2 py-1 rounded-lg
+                            bg-emerald-100 dark:bg-emerald-500/10
+                            text-emerald-600 dark:text-emerald-400
+                            text-[11px] font-medium
                           "
                         >
-                          {user?.email}
-                        </Link>
-                      </td>
+                          false
+                        </span>
+                      )}
+                    </td>
 
-                      <td className="px-3 py-2 capitalize !bg-transparent !text-gray-700 dark:!text-gray-300">
-                        {user?.provider}
-                      </td>
-
-                      <td className="px-3 py-2 !bg-transparent">
-                        {isUpdating.id !==
-                          user._id ? (
-                          user?.top_creator ? (
-                            <span
-                              className="
-                                inline-flex items-center
-                                px-2 py-1 rounded-lg
-                                bg-emerald-100 dark:bg-emerald-500/10
-                                text-emerald-600 dark:text-emerald-400
-                                text-[11px] font-medium
-                              "
-                            >
-                              Verified
-                            </span>
-                          ) : (
-                            <span
-                              className="
-                                inline-flex items-center
-                                px-2 py-1 rounded-lg
-                                bg-rose-100 dark:bg-rose-500/10
-                                text-rose-600 dark:text-rose-400
-                                text-[11px] font-medium
-                              "
-                            >
-                              Unverified
-                            </span>
-                          )
-                        ) : (
-                          <Form.Check
-                            type="checkbox"
-                            label="Verified"
-                            checked={
-                              isUpdating?.top_creator
-                            }
-                            onChange={(e) =>
-                              setIsUpdating(
-                                (prev) => ({
-                                  ...prev,
-                                  top_creator:
-                                    e.target
-                                      .checked,
-                                })
-                              )
-                            }
-                          />
-                        )}
-                      </td>
-
-                      <td className="px-3 py-2 gray-100space-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
-                        {formatDateForAdmin(
-                          user?.createdAt
-                        )}
-                      </td>
-
-                      <td className="px-3 py-2 !bg-transparent">
-                        <div className="flex justify-center gap-2">
-                          {isUpdating.id ===
-                            user._id ? (
-                            <button
-                              onClick={
-                                handleSaveUserData
-                              }
-                              className="
-                                w-8 h-8 rounded-xl
-                                bg-emerald-500/10
-                                text-emerald-500
-                                hover:bg-emerald-500/20
-                                transition-all
-                              "
-                            >
-                              <i className="fa-regular fa-floppy-disk text-sm" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() =>
-                                setIsUpdating({
-                                  id: user?._id,
-                                  top_creator:
-                                    user?.top_creator,
-                                })
-                              }
-                              className="
-                                w-8 h-8 rounded-xl
-                                bg-indigo-500/10
-                                text-indigo-500
-                                hover:bg-indigo-500/20
-                                transition-all
-                              "
-                            >
-                              <i className="fa-regular fa-pen-to-square text-sm" />
-                            </button>
-                          )}
-
-                          <button
-                            onClick={() =>
-                              handleDelete(
-                                user._id,
-                                user.name
-                              )
-                            }
-                            className="
-                              w-8 h-8 rounded-xl
-                              bg-rose-500/10
-                              text-rose-500
-                              hover:bg-rose-500/20
-                              transition-all
-                            "
-                          >
-                            <i className="fa-solid fa-trash-can text-sm" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )}
+                    <td className="px-3 py-2 whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
+                      {formatDateForAdmin(user?.createdAt)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </Table>
           </div>
@@ -942,8 +971,77 @@ const AdminUserPage = () => {
           </h3>
         </div>
       )}
+
+      {/* Ban reason modal */}
+      <Modal
+        show={banModal.show}
+        onHide={() => !banModal.loading && setBanModal({ show: false, reason: "", loading: false })}
+        centered
+        contentClassName="!rounded-2xl !border !border-gray-200 dark:!border-gray-100/[0.08] !bg-white dark:!bg-[#0f172a]"
+      >
+        <Modal.Header
+          closeButton
+          closeVariant="white"
+          className="!border-b !border-gray-200 dark:!border-gray-100/[0.08]"
+        >
+          <Modal.Title className="!text-lg !font-semibold text-gray-900 dark:text-gray-100">
+            Ban {selectedUsers.length} user{selectedUsers.length > 1 ? "s" : ""}
+          </Modal.Title>
+        </Modal.Header>
+
+        <Modal.Body>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Ban reason <span className="text-rose-500">*</span>
+          </label>
+
+          <textarea
+            rows={4}
+            autoFocus
+            value={banModal.reason}
+            onChange={(e) =>
+              setBanModal((prev) => ({ ...prev, reason: e.target.value }))
+            }
+            maxLength={300}
+            placeholder="e.g. Spam, abusive content, fake account..."
+            className="
+              w-full px-3 py-2 rounded-xl resize-none outline-none
+              border border-gray-200 dark:border-gray-100/[0.08]
+              bg-gray-100 dark:bg-[#0b1220]
+              text-sm text-gray-800 dark:text-gray-100
+              placeholder:text-gray-400 dark:placeholder:text-gray-500
+              focus:border-indigo-500
+            "
+          />
+
+          <div className="text-right text-xs text-gray-400 mt-1">
+            {banModal.reason.length}/300
+          </div>
+        </Modal.Body>
+
+        <Modal.Footer className="!border-t !border-gray-200 dark:!border-gray-100/[0.08] gap-2">
+          <button
+            type="button"
+            disabled={banModal.loading}
+            onClick={() =>
+              setBanModal({ show: false, reason: "", loading: false })
+            }
+            className="px-3 py-2 rounded-xl bg-gray-200 dark:bg-gray-100/[0.06] text-gray-700 dark:text-gray-200 text-sm font-medium"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            onClick={handleConfirmBan}
+            disabled={banModal.loading || !banModal.reason.trim()}
+            className="px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-40 text-gray-100 text-sm font-medium transition-all"
+          >
+            {banModal.loading ? "Banning..." : "Ban Users"}
+          </button>
+        </Modal.Footer>
+      </Modal>
     </div>
   );
-}
+};
 
-export default AdminUserPage
+export default AdminUserPage;

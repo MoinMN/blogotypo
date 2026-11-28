@@ -16,7 +16,7 @@ export async function getBlogBySlug(slug) {
       };
     }
 
-    const blog = await Blog.findOne({ slug })
+    const blog = await Blog.findOne({ slug, creatorBanned: { $ne: true } })
       .populate("creator", "_id name image")
       .populate(
         "reviews.user",

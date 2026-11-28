@@ -16,6 +16,7 @@ import { useDispatch } from '@node_modules/react-redux/dist/react-redux';
 import { updateBlogCache } from '@redux/slices/blog/blog.slice';
 import { getBlogForEdit } from '@actions/blog/get/getBlogForEdit';
 import { createBlog, updateBlog } from '@actions/blog/manageBlog';
+import { validateBlogData } from '@utils/blog/blogValidation';
 
 const JoditEditor = dynamic(() => import('jodit-react'), { ssr: false });
 
@@ -127,23 +128,30 @@ const PublishBlogPage = () => {
 
   const handleSubmitBlog = async (e) => {
     e.preventDefault();
+
     if (isSubmitting) return;
 
-    if (
-      !blogData?.title?.trim() ||
-      !blogData?.content?.trim()
-    ) {
+    // 1. Basic required field checks
+    if (!blogData?.title?.trim() || !blogData?.content?.trim()) {
       showAlert("All Fields Required!", "danger");
       return;
     }
 
-    if (!blogIdFromParams && !(blogData?.thumbnail_image instanceof File)) {
-      showAlert("Hero Image required for the blog post!", "danger");
+    if (
+      !blogIdFromParams &&
+      !(blogData?.thumbnail_image instanceof File)
+    ) {
+      showAlert(
+        "Hero Image required for the blog post!",
+        "danger"
+      );
       return;
     }
 
-    // auto include remaining typed category
-    let finalCategories = [...(blogData.categories || [])];
+    // 2. Prepare categories
+    let finalCategories = [
+      ...(blogData.categories || []),
+    ];
 
     if (currentCategory.trim()) {
       const extraCategories = currentCategory
@@ -151,40 +159,60 @@ const PublishBlogPage = () => {
         .map((cat) =>
           cat.trim().replace(/[^a-zA-Z0-9 ]/g, "")
         )
-        .filter((cat) => cat !== "");
+        .filter(Boolean);
 
       finalCategories = [
-        ...new Set([...finalCategories, ...extraCategories]),
+        ...finalCategories,
+        ...extraCategories,
       ];
     }
 
-    if (finalCategories.length === 0) {
-      showAlert("At least one category required!", "danger");
+    // 3. Validate all blog data
+    const validation = validateBlogData({
+      title: blogData.title,
+      content: blogData.content,
+      categories: finalCategories,
+    });
+
+    if (!validation.isValid) {
+      showAlert(
+        validation.errors[0],
+        "danger"
+      );
       return;
     }
 
-    setBlogData((prev) => ({
-      ...prev,
-      categories: finalCategories,
-    }));
+    // 4. Display warnings without blocking submission
+    if (validation.warnings.length > 0) {
+      showAlert(
+        validation.warnings.join(" "),
+        "warning"
+      );
+    }
 
-    // set submitting true to disable submit btn
+    // 5. Update normalized blog data
+    const normalizedBlogData = {
+      ...blogData,
+      title: validation.cleanTitle,
+      content: validation.cleanContent,
+      categories: validation.cleanCategories,
+    };
+
+    setBlogData(normalizedBlogData);
+
+    // 6. Prevent duplicate submissions
     setIsSubmitting(true);
 
     const formData = new FormData();
 
-    if (blogData.thumbnail_image instanceof File) {
-      formData.append("thumbnail_image", blogData.thumbnail_image);
+    if (normalizedBlogData.thumbnail_image instanceof File) {
+      formData.append(
+        "thumbnail_image",
+        normalizedBlogData.thumbnail_image
+      );
     }
 
-    // Append blogData fields title, content, categories
-    formData.append(
-      "blogData",
-      JSON.stringify({
-        ...blogData,
-        categories: finalCategories,
-      })
-    );
+    formData.append("blogData", JSON.stringify(normalizedBlogData));
 
     try {
       const result = blogIdFromParams
@@ -211,14 +239,17 @@ const PublishBlogPage = () => {
           result.msg || "Failed to save the blog!",
           "danger"
         );
+
         setIsSubmitting(false);
       }
     } catch (error) {
-      console.log('Error while posting blog: ', error);
+      console.error("Error while posting blog:", error);
+
       showAlert("Internal Server Error!", "danger");
+
       setIsSubmitting(false);
     }
-  }
+  };
 
   useEffect(() => {
     const fetchBlog = async () => {

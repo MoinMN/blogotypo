@@ -12,12 +12,14 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import TableSkeleton from "@components/Skeletons/TableSkeleton";
-import { formatDateForAdmin } from "@components/FormatDate";
+import { formatDateForAdmin, formatShortDateForAdmin } from "@components/FormatDate";
 import { exportBlogsToExcel, exportBlogsToPDF } from "@utils/exportdata";
 import { useUI } from "@context/UIContext";
 import UniversalPagination from "@components/UniversalPagination";
 import { deleteBlog } from "@actions/admin/blog/deleteBlog";
 import { getBlogs } from "@actions/admin/blog/getBlogs";
+import OverlayTrigger from "react-bootstrap/OverlayTrigger";
+import Tooltip from "react-bootstrap/Tooltip";
 
 const AdminBlogsPage = () => {
   const { showAlert, showModal } = useUI();
@@ -326,6 +328,7 @@ const AdminBlogsPage = () => {
                   <th className="px-3 py-2 !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Categories</th>
                   <th className="px-3 py-2 text-center !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Views</th>
                   <th className="px-3 py-2 text-center !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Reviews</th>
+                  <th className="px-3 py-2 !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Banned</th>
                   <th className="px-3 py-2 !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Published</th>
                   <th className="px-3 py-2 text-center !bg-gray-100 dark:!bg-[#0f172a] !text-gray-700 dark:!text-gray-300 font-semibold">Action</th>
                 </tr>
@@ -390,6 +393,61 @@ const AdminBlogsPage = () => {
                     </td>
                     <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">{blog?.viewedBy?.length}</td>
                     <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">{blog?.reviews?.length}</td>
+                    <td className="px-3 py-2 !bg-transparent">
+                      {blog?.creatorBanned ? (
+                        <OverlayTrigger
+                          placement="top"
+                          trigger={["hover", "focus"]}
+                          container={document.body}
+                          overlay={
+                            <Tooltip>
+                              <div className="text-start">
+                                <div>
+                                  <strong>Reason:</strong>{" "}
+                                  {blog?.creator?.banReason || "N/A"}
+                                </div>
+                                <div>
+                                  <strong>Banned By:</strong>{" "}
+                                  {blog?.creator?.bannedBy?.email || "N/A"}
+                                </div>
+                                <div>
+                                  <strong>Banned At:</strong>{" "}
+                                  {blog?.creator?.bannedAt
+                                    ? formatShortDateForAdmin(blog.creator.bannedAt)
+                                    : "N/A"}
+                                </div>
+                              </div>
+                            </Tooltip>
+                          }
+                        >
+                          <span
+                            className="
+                              inline-flex items-center gap-1.5
+                              px-2 py-1 rounded-lg
+                              bg-rose-100 dark:bg-rose-500/10
+                              text-rose-600 dark:text-rose-400
+                              text-[11px] font-medium cursor-pointer
+                            "
+                            tabIndex={0}
+                          >
+                            Banned
+                            <i className="bi bi-info-circle text-[13px]" />
+                          </span>
+                        </OverlayTrigger>
+                      ) : (
+                        <span
+                          className="
+                          inline-flex items-center
+                          px-2 py-1 rounded-lg
+                          bg-emerald-100 dark:bg-emerald-500/10
+                          text-emerald-600 dark:text-emerald-400
+                          text-[11px] font-medium
+                        "
+                        >
+                          false
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 gray-100space-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
                       {formatDateForAdmin(blog?.date)}
                     </td>

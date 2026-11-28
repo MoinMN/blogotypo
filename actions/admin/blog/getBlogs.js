@@ -33,9 +33,16 @@ export async function getBlogs() {
 
     // Fetch blogs
     const blogs = await Blog.find()
-      .populate("creator", "_id name email")
+      .populate({
+        path: "creator",
+        select: "_id name email bannedAt banReason bannedBy",
+        populate: {
+          path: "bannedBy",
+          select: "_id name email",
+        },
+      })
       .select(
-        "_id title thumbnail_image categories date viewedBy reviews slug"
+        "_id title thumbnail_image categories date viewedBy reviews slug creatorBanned"
       )
       .sort({ date: -1 })
       .lean();
