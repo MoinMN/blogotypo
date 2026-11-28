@@ -34,6 +34,10 @@ export const authOptions = {
           const passwordMatched = await bcrypt.compare(credentials.password, user.password);
 
           if (passwordMatched) {
+            const isBanned = user.get("isBanned");
+            if (isBanned) {
+              throw new Error("Your account has been permanently banned!");
+            }
             return { id: user._id, name: user.name, email: user.email, image: user.image, provider: user.provider, role: user.role };
           }
         }
@@ -46,6 +50,21 @@ export const authOptions = {
     callbackUrl: '/dashboard',
   },
   callbacks: {
+    async signIn({ user, account }) {
+      if (account?.provider === 'google' || account?.provider === 'github') {
+        await connectMongoDB();
+
+        const dbUser = await User.findOne({ email: user.email })
+          .select('isBanned')
+          .lean();
+
+        if (dbUser?.isBanned) {
+          return '/login?error=PermanentlyBanned'; // change to your login page path
+        }
+      }
+
+      return true;
+    },
     async jwt({ token, account, user }) {
       // Save user data in the JWT token when user is logged in
       if (account && user) {
@@ -74,7 +93,7 @@ export const authOptions = {
               role: 'user',
             });
             await newUser.save();
-            
+
             await sendMail({
               to: newUser.email,
               subject: 'Welcome to Blogotypo!',

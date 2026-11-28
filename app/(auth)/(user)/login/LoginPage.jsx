@@ -41,8 +41,8 @@ const LoginPage = () => {
 
     // return if any one is also empty
     if (!userData?.email || !userData?.password) {
-      if (!userData?.email) setError((prev) => ({ ...prev, email: 'Email Required!' }))
-      if (!userData?.password) setError((prev) => ({ ...prev, password: 'Password Required!' }))
+      if (!userData?.email) setError((prev) => ({ ...prev, email: 'Email Required!' }));
+      if (!userData?.password) setError((prev) => ({ ...prev, password: 'Password Required!' }));
       setIsSubmitting(false);
       return;
     }
@@ -55,29 +55,37 @@ const LoginPage = () => {
         role: "user",
       });
 
-      if (result.ok) {
+      if (result?.ok) {
         const callbackUrl = searchParams.get('callback') || '/dashboard';
-        // Redirect or perform actions after successful login
         router.push(callbackUrl);
-      } else {
-        // Handle login error
-        let msg;
-        if (result.error === 'data and hash arguments required') {
-          msg = 'Please sign in using Google or GitHub with provided email ID!';
-        }
-        if (result.error === "CredentialsSignin") {
-          msg = 'Incorrect email and password!';
-        }
-
-        showAlert(msg || result?.error, "danger", "top-right");
-        setIsSubmitting(false);
+        return;
       }
+
+      // Handle login error
+      let msg;
+
+      if (result?.error === 'data and hash arguments required') {
+        msg = 'Please sign in using Google or GitHub with provided email ID!';
+      } else if (result?.error === 'CredentialsSignin') {
+        msg = 'Incorrect email and password!';
+      } else if (result?.error?.toLowerCase().includes('banned')) {
+        msg = 'Your account has been permanently banned!';
+      }
+
+      showAlert(msg || result?.error || "Login failed!", "danger", "top-right");
+      setIsSubmitting(false);
     } catch (error) {
       console.error('Login Error:', error);
       showAlert("An error occurred while logging in.", "danger", "top-right");
       setIsSubmitting(false);
     }
-  }
+  };
+
+  useEffect(() => {
+    if (searchParams.get('error') === 'PermanentlyBanned') {
+      showAlert("Your account has been permanently banned!", "danger", "top-right");
+    }
+  }, [searchParams]);
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-theme_3 via-theme_4 to-theme_5 flex justify-center items-center px-4">
