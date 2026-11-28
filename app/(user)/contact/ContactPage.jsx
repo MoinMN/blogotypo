@@ -4,6 +4,7 @@ import Form from "react-bootstrap/Form";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useUI } from "@context/UIContext";
+import { submitContact } from "@actions/contact/submitContact";
 
 const ContactPage = () => {
   const { data: session, status } = useSession();
@@ -34,34 +35,34 @@ const ContactPage = () => {
     });
   };
 
-  // finally submit
+  // finally submit  
   const handleSubmit = async () => {
     try {
-      const response = await fetch("/api/user/contact", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(contactForm),
-      });
+      const result = await submitContact(contactForm);
 
-      const data = await response.json();
+      if (result.success) {
+        showAlert(
+          result.msg || "Contact details submitted!",
+          "success"
+        );
 
-      if (response?.ok) {
-        showAlert(data?.msg || "Contact details submitted!", "success");
         setContactForm({
           name: "",
           email: "",
           subject: "",
           message: "",
         });
+
         return;
       }
 
-      showAlert(data?.msg || "Error while submutting form!", "danger");
+      showAlert(
+        result.msg || "Error while submitting form!",
+        "danger"
+      );
     } catch (error) {
-      console.log("error while submiting form", error);
-      showAlert("Internal Server Error", "danger");
+      console.error("Error while submitting form:", error);
+      showAlert("Internal Server Error!", "danger");
     }
   };
 

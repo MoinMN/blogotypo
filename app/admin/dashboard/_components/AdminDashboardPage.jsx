@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import StatCard from "./StatCard";
 import STAT_CARDS from "./StatCards";
 import QuickActionCard from "./QuickActionCard";
+import { getDashboardStats } from "@actions/admin/stats/getDashboardStat";
 
 const AdminDashboardPage = () => {
   const [userStats, setUserStats] =
@@ -16,29 +17,21 @@ const AdminDashboardPage = () => {
   const [showSkeleton, setShowSkeleton] =
     useState(true);
 
+
   const fetchCount = async () => {
     try {
-      const response = await fetch(
-        "/api/admin/stats",
-        {
-          method: "GET",
-        }
-      );
+      const result = await getDashboardStats();
 
-      if (!response.ok) {
-        setShowSkeleton(false);
-        return;
+      if (result.success) {
+        setUserStats(result.userStats || {});
+        setBlogStats(result.blogStats || {});
+      } else {
+        console.error(result.msg);
       }
 
-      const data = await response.json();
-
-      setUserStats(data.userStats || {});
-      setBlogStats(data.blogStats || {});
     } catch (error) {
-      console.log(
-        "error while fetching stats",
-        error
-      );
+      console.error("Error while fetching stats:", error);
+
     } finally {
       setShowSkeleton(false);
     }

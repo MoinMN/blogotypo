@@ -1,3 +1,9 @@
+import { getBlogBySlug } from "@actions/blog/get/getBlogBySlug";
+import { getLatestBlogs } from "@actions/blog/recommend/getLatestBlogs";
+import { getPopularBlogs } from "@actions/blog/recommend/getPopularBlogs";
+import { getRelatedBlogs } from "@actions/blog/recommend/getRelatedBlogs";
+import { getTopRatedBlogs } from "@actions/blog/recommend/getTopRatedBlogs";
+import { getUserTopBlogs } from "@actions/blog/recommend/getUserTopBlogs";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
 // Fetch blog + recommend blogs
@@ -6,7 +12,7 @@ export const fetchFullBlogData = createAsyncThunk(
   async ({ slug }, { rejectWithValue }) => {
     try {
       // Main blog request
-      const blogRes = await fetch(`/api/blog/${slug}`);
+      const blogRes = await getBlogBySlug(slug);
       const blogData = await blogRes.json();
 
       if (!blogRes.ok) return rejectWithValue("Failed to load blog data.");
@@ -23,11 +29,11 @@ export const fetchFullBlogData = createAsyncThunk(
         relatedRes,
         userTopRes
       ] = await Promise.all([
-        fetch(`/api/blog/recommend/popular?blogLimit=${limit}`),
-        fetch(`/api/blog/recommend/top-rated?blogLimit=${limit}`),
-        fetch(`/api/blog/recommend/latest?blogLimit=${limit}`),
-        fetch(`/api/blog/recommend/related?blogId=${blogId}`),
-        fetch(`/api/blog/recommend/user-blog?blogId=${blogId}&userId=${creatorId}`)
+        getPopularBlogs({ blogLimit: limit }),
+        getTopRatedBlogs({ blogLimit: limit }),
+        getLatestBlogs({ blogLimit }),
+        getRelatedBlogs({ blogId }),
+        getUserTopBlogs({ blogId, userId: creatorId, })
       ]);
 
       const trendingBlogs = await trendingRes.json();

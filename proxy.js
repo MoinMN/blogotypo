@@ -11,16 +11,6 @@ const protectedPaths = [
   '/admin',
 ];
 
-const publicApiPaths = [
-  '/api/auth',
-  '/api/blog/',
-  '/api/blog/search',
-  '/api/blog/recommend',
-  '/api/count',
-  '/api/user/contact',
-  '/api/googleIndexing/indexing'
-]
-
 export async function proxy(req) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
   const { pathname } = req.nextUrl;
@@ -41,11 +31,6 @@ export async function proxy(req) {
     // Allow unauthenticated access to `/admin/login`
     if (pathname === '/admin/login') {
       return NextResponse.next();
-    }
-
-    // If the path starts with `/api`, it's an unauthenticated access
-    if (pathname.startsWith('/api') && !publicApiPaths.some(path => pathname.startsWith(path))) {
-      return NextResponse.json({ msg: 'Unauthorized Access!' }, { status: 401 });
     }
 
     // Protect routes for unauthenticated users

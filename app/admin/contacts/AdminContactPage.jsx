@@ -10,6 +10,8 @@ import { formatDateForAdmin } from "@components/FormatDate";
 import { exportUsersContactsToExcel, exportUsersContactsToPDF } from "@utils/exportdata";
 import { useUI } from "@context/UIContext";
 import UniversalPagination from "@components/UniversalPagination";
+import { getContacts } from "@actions/admin/contact/getContacts";
+import { deleteContact } from "@actions/admin/contact/deleteContact";
 
 const AdminContactPage = () => {
   const { showAlert, showModal } = useUI();
@@ -31,19 +33,26 @@ const AdminContactPage = () => {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedContacts, setSelectedContacts] = useState([]);
 
+
   const fetchContacts = async () => {
     try {
-      const response = await fetch("/api/admin/contact/get", { method: "GET" });
-      const data = await response.json();
-      if (response?.ok) {
-        setContacts(data?.data || []);
-        setShowSkeleton(false);
+      const result = await getContacts();
+
+      if (result.success) {
+        setContacts(result.data || []);
         return;
       }
-      showAlert(data?.msg || "Failed to fetch contacts!", "danger");
+
+      showAlert(
+        result.msg || "Failed to fetch contacts!",
+        "danger"
+      );
+
     } catch (error) {
-      console.log("Error while fetching contacts ", error);
+      console.error("Error while fetching contacts:", error);
       showAlert("Internal Server Error!", "danger");
+
+    } finally {
       setShowSkeleton(false);
     }
   };
@@ -113,18 +122,30 @@ const AdminContactPage = () => {
     });
   };
 
+
   const handleConfirmDelete = async (contactId) => {
     try {
-      const response = await fetch(`/api/admin/contact/delete?contactId=${contactId}`, { method: "DELETE" });
-      const data = await response.json();
-      if (response.ok) {
-        showAlert(data?.msg || "Contact deleted successfully!", "success");
-        setContacts((prev) => prev.filter((c) => c._id !== contactId));
+      const result = await deleteContact(contactId);
+
+      if (result.success) {
+        showAlert(
+          result.msg || "Contact deleted successfully!",
+          "success"
+        );
+
+        setContacts((prev) => prev.filter((c) => String(c._id) !== String(contactId)));
+
         return;
       }
-      showAlert(data?.msg || "Failed to delete contact!", "danger");
+
+      showAlert(
+        result.msg || "Failed to delete contact!",
+        "danger"
+      );
+
     } catch (error) {
-      console.log("Error while deleting contact ", error);
+      console.error("Error while deleting contact:", error);
+
       showAlert("Internal Server Error!", "danger");
     }
   };
@@ -132,24 +153,48 @@ const AdminContactPage = () => {
   // bulk delete
   const handleBulkDelete = () => {
     if (selectedContacts.length === 0) return;
+
     showModal({
       title: "Confirmation",
       body: `Delete ${selectedContacts.length} selected contacts?`,
       actionBtn: "Delete",
       actionBtnVariant: "danger",
+
       confirmAction: async () => {
         try {
-          await Promise.all(
-            selectedContacts.map((id) =>
-              fetch(`/api/admin/contact/delete?contactId=${id}`, { method: "DELETE" })
-            )
+          const results = await Promise.all(
+            selectedContacts.map((id) => deleteContact(id))
           );
-          setContacts((prev) => prev.filter((c) => !selectedContacts.includes(c._id)));
+
+          const deletedIds = selectedContacts.filter(
+            (_, index) => results[index]?.success
+          );
+
+          if (deletedIds.length > 0) {
+            setContacts((prev) =>
+              prev.filter(
+                (c) => !deletedIds.includes(String(c._id))
+              )
+            );
+          }
+
           setSelectedContacts([]);
           setIsSelectionMode(false);
-          showAlert("Selected contacts deleted successfully!", "success");
+
+          if (deletedIds.length === selectedContacts.length) {
+            showAlert(
+              "Selected contacts deleted successfully!",
+              "success"
+            );
+          } else {
+            showAlert(
+              `${deletedIds.length} contacts deleted. Some contacts could not be deleted.`,
+              "danger"
+            );
+          }
+
         } catch (error) {
-          console.log(error);
+          console.error(error);
           showAlert("Internal Server Error!", "danger");
         }
       },

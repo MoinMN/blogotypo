@@ -3,6 +3,7 @@
 import ViewBlog from "@components/ViewBlog";
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
+import { getBlogBySlug } from "@actions/blog/get/getBlogBySlug";
 
 const AdminBlogPage = () => {
   const [blogData, setBlogData] = useState({});
@@ -14,23 +15,23 @@ const AdminBlogPage = () => {
     return params?.slug || "";
   }, [params]);
 
+
   const fetchBlogData = async (currentSlug) => {
     if (!currentSlug) return;
 
     try {
       setLoading(true);
 
-      const response = await fetch(`/api/blog/${currentSlug}`, {
-        method: "GET",
-      });
+      const result = await getBlogBySlug(currentSlug);
 
-      const data = await response.json();
-
-      if (response.ok) {
-        setBlogData(data || {});
+      if (result.success) {
+        setBlogData(result.data || {});
+      } else {
+        console.error(result.msg);
+        setBlogData({});
       }
     } catch (error) {
-      console.log("Error while fetching blogs: ", error);
+      console.log("Error while fetching blogs:", error);
     } finally {
       setLoading(false);
     }

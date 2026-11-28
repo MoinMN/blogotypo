@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import AnimatedCounter from "./AnimatedCounter";
 import { useEffect, useState } from "react";
+import { getUsersBlogsCount } from "@actions/getUsersBlogsCount";
 
 const WhyBlogotypo = () => {
   const reasons = [
@@ -19,11 +20,14 @@ const WhyBlogotypo = () => {
 
   useEffect(() => {
     const fetchCounts = async () => {
-      try {
-        const res = await fetch('/api/count', { method: "GET" });
-        const data = await res.json();
-        if (res.ok) { setUserCount(data.users); setBlogCount(data.blogs); }
-      } catch (e) { console.log('Error fetching counts', e); }
+      const result = await getUsersBlogsCount();
+
+      if (result.success) {
+        setUserCount(result.users);
+        setBlogCount(result.blogs);
+      } else {
+        console.error(result.msg);
+      }
     };
     fetchCounts();
   }, []);

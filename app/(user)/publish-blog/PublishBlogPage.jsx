@@ -14,6 +14,8 @@ import Loading from '@app/loading';
 import { useAddMyBlogMutation, useUpdateMyBlogMutation } from '@redux/services/myBlogsApi';
 import { useDispatch } from '@node_modules/react-redux/dist/react-redux';
 import { updateBlogCache } from '@redux/slices/blog/blog.slice';
+import { getBlogForEdit } from '@actions/blog/get/getBlogForEdit';
+import { createBlog, updateBlog } from '@actions/blog/manageBlog';
 
 const JoditEditor = dynamic(() => import('jodit-react'), { ssr: false });
 
@@ -185,29 +187,30 @@ const PublishBlogPage = () => {
     );
 
     try {
-      const reqUrl = '/api/blog/';
-      const response = await fetch(reqUrl, {
-        method: blogIdFromParams ? 'PATCH' : 'POST',
-        body: formData
-      });
+      const result = blogIdFromParams
+        ? await updateBlog(formData)
+        : await createBlog(formData);
 
-      const result = await response.json();
-      // console.log(result);
-      if (response.ok) {
+      if (result.success) {
         if (blogIdFromParams) {
-          await updateMyBlog(result?.updatedBlog);
-          dispatch(updateBlogCache(result?.updatedBlog));
+          await updateMyBlog(result.updatedBlog);
+          dispatch(updateBlogCache(result.updatedBlog));
         } else {
-          await addMyBlog(result?.newBlog);
+          await addMyBlog(result.newBlog);
         }
+
         dispatch(fetchDashboardRecommendBlog(null));
-        result?.newBlog?.categories?.forEach((category) => {
+
+        result.newBlog?.categories?.forEach((category) => {
           dispatch(fetchCategoryBlogs(category));
         });
 
-        router.push('/my-blogs');
+        router.push("/my-blogs");
       } else {
-        showAlert(result?.msg || "Failed to update the blog!", "danger");
+        showAlert(
+          result.msg || "Failed to save the blog!",
+          "danger"
+        );
         setIsSubmitting(false);
       }
     } catch (error) {
@@ -225,25 +228,31 @@ const PublishBlogPage = () => {
       }
 
       try {
-        const response = await fetch(`/api/blog/edit/${blogIdFromParams}`, { method: 'GET' });
-        const data = await response.json();
+        const result = await getBlogForEdit(blogIdFromParams);
 
-        if (!response.ok) {
-          showAlert(data?.msg || "failed to fetch blog data!", "danger");
-          // redirect if unauthorized blog id req
-          if (data.msg === 'Unauthorized Access!') {
-            router.push('/publish-blog')
+        if (!result.success) {
+          showAlert(result.msg || "Failed to fetch blog data!", "danger");
+
+          // Redirect if unauthorized blog ID request
+          if (
+            result.msg === "Unauthorized Access!" ||
+            result.msg === "Unauthorized!"
+          ) {
+            router.push("/publish-blog");
           }
+
           return;
         }
-        setBlogData(data);
+
+        setBlogData(result.data);
       } catch (error) {
-        console.log('error while fetching blog data ', error);
+        console.log("Error while fetching blog data:", error);
+
         showAlert("Error while fetching blog details!", "danger");
       } finally {
         setIsLoading(false);
       }
-    }
+    };
 
     fetchBlog();
   }, [blogIdFromParams]);

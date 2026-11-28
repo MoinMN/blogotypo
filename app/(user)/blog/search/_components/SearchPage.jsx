@@ -7,6 +7,7 @@ import { H1Header } from "@components/Header";
 import SearchBar from "./SearchBar";
 import AdvancedFilters from "./AdvancedFilters";
 import SearchResults from "./SearchResults";
+import { searchBlogs } from "@actions/blog/searchBlogs";
 
 const SearchPage = ({ ITEMS_PER_PAGE, SEARCH_FROM_OPTIONS, SORT_OPTIONS, DATE_OPTIONS }) => {
   const { showAlert } = useUI();
@@ -70,20 +71,39 @@ const SearchPage = ({ ITEMS_PER_PAGE, SEARCH_FROM_OPTIONS, SORT_OPTIONS, DATE_OP
     setFilteredBlogs(blogs);
   };
 
-  const handleSearch = useCallback(async (overrides = {}, blogLimit = "no-limit") => {
-    const text = overrides.text ?? search;
-    const from = overrides.from ?? searchFrom;
-    setShowSkeleton(true);
-    try {
-      const res = await fetch(`/api/blog/search?text=${text.trim()}&from=${from}&blogLimit=${blogLimit}`);
-      const data = await res.json();
-      applyFilters(data?.data || [], overrides);
-    } catch {
-      showAlert("Internal Server Error", "danger");
-    } finally {
-      setShowSkeleton(false);
-    }
-  }, [search, searchFrom, dateInterval, sortOption]);
+
+  const handleSearch = useCallback(
+    async (overrides = {}, blogLimit = "no-limit") => {
+      const text = overrides.text ?? search;
+      const from = overrides.from ?? searchFrom;
+
+      setShowSkeleton(true);
+
+      try {
+        const result = await searchBlogs({
+          text: text.trim(),
+          from,
+          blogLimit,
+        });
+
+        if (!result.success) {
+          showAlert(
+            result.msg || "Failed to search blogs!",
+            "danger"
+          );
+          applyFilters([], overrides);
+          return;
+        }
+
+        applyFilters(result.data || [], overrides);
+      } catch (error) {
+        console.log("Error while searching blogs:", error);
+        showAlert("Internal Server Error", "danger");
+      } finally {
+        setShowSkeleton(false);
+      }
+    }, [search, searchFrom, dateInterval, sortOption]
+  );
 
   useEffect(() => {
     if (!search.trim()) {

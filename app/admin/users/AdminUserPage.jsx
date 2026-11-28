@@ -18,6 +18,10 @@ import {
 } from "@utils/exportdata";
 import { useUI } from "@context/UIContext";
 import UniversalPagination from "@components/UniversalPagination";
+import { bulkToggleVerify } from "@actions/admin/user/bulkToggleVerify";
+import { bulkDeleteUsers } from "@actions/admin/user/bulkDeleteUsers";
+import { deleteUser } from "@actions/admin/user/deleteUser";
+import { getUsers } from "@actions/admin/user/getUser";
 
 const AdminUserPage = () => {
 
@@ -62,36 +66,25 @@ const AdminUserPage = () => {
     top_creator: false,
   });
 
-  // fetch users
+  // fetch users  
   const fetchUsers = async () => {
     try {
-      const response = await fetch(
-        "/api/admin/user/get",
-        {
-          method: "GET",
-        }
-      );
+      const result = await getUsers();
 
-      const data = await response.json();
-
-      if (response?.ok) {
-        setUsers(data?.data || []);
-        setShowSkeleton(false);
+      if (result.success) {
+        setUsers(result.data || []);
         return;
       }
 
       showAlert(
-        data?.msg || "Failed to fetch users!",
+        result.msg || "Failed to fetch users!",
         "danger"
       );
     } catch (error) {
-      console.log(
-        "Error while fetching users data ",
-        error
-      );
+      console.log("Error while fetching users data:", error);
 
       showAlert("Internal Server Error!", "danger");
-
+    } finally {
       setShowSkeleton(false);
     }
   };
@@ -260,29 +253,14 @@ const AdminUserPage = () => {
 
       confirmAction: async () => {
         try {
-          const response = await fetch(
-            "/api/admin/user/bulk/toggle-verify",
-            {
-              method: "PUT",
+          const data = await bulkToggleVerify({
+            ids: selectedUsers,
+            top_creator: verified,
+          });
 
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body: JSON.stringify({
-                ids: selectedUsers,
-                top_creator: verified,
-              }),
-            }
-          );
-
-          const data = await response.json();
-
-          if (response.ok) {
+          if (data.success) {
             showAlert(
-              data?.msg ||
-              "Users updated successfully!",
+              data.msg || "Users updated successfully!",
               "success"
             );
 
@@ -295,19 +273,16 @@ const AdminUserPage = () => {
           }
 
           showAlert(
-            data?.msg ||
-            "Failed to update users!",
+            data.msg || "Failed to update users!",
             "danger"
           );
         } catch (error) {
           console.log(error);
 
-          showAlert(
-            "Internal Server Error!",
-            "danger"
-          );
+          showAlert("Internal Server Error!", "danger");
         }
       },
+
     });
   };
 
@@ -326,37 +301,19 @@ const AdminUserPage = () => {
 
       confirmAction: async () => {
         try {
-          const response = await fetch(
-            "/api/admin/user/bulk/delete-user",
-            {
-              method: "DELETE",
+          const data = await bulkDeleteUsers({
+            ids: selectedUsers,
+          });
 
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body: JSON.stringify({
-                ids: selectedUsers,
-              }),
-            }
-          );
-
-          const data = await response.json();
-
-          if (response.ok) {
+          if (data.success) {
             showAlert(
-              data?.msg ||
-              "Users deleted successfully!",
+              data.msg || "Users deleted successfully!",
               "success"
             );
 
             setUsers((prev) =>
               prev.filter(
-                (user) =>
-                  !selectedUsers.includes(
-                    user._id
-                  )
+                (user) => !selectedUsers.includes(user._id)
               )
             );
 
@@ -367,45 +324,27 @@ const AdminUserPage = () => {
           }
 
           showAlert(
-            data?.msg ||
-            "Failed to delete users!",
+            data.msg || "Failed to delete users!",
             "danger"
           );
         } catch (error) {
           console.log(error);
 
-          showAlert(
-            "Internal Server Error!",
-            "danger"
-          );
+          showAlert("Internal Server Error!", "danger");
         }
       },
+
     });
   };
 
-  // save user
+  // save user  
   const handleSaveUserData = async () => {
     try {
-      const response = await fetch(
-        "/api/admin/user/update",
-        {
-          method: "PUT",
+      const data = await updateUser(isUpdating);
 
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-
-          body: JSON.stringify(isUpdating),
-        }
-      );
-
-      const data = await response.json();
-
-      if (response.ok) {
+      if (data.success) {
         showAlert(
-          data?.msg ||
-          "User updated successfully!",
+          data.msg || "User updated successfully!",
           "success"
         );
 
@@ -420,17 +359,13 @@ const AdminUserPage = () => {
       }
 
       showAlert(
-        data?.msg ||
-        "Failed to update user!",
+        data.msg || "Failed to update user!",
         "danger"
       );
     } catch (error) {
       console.log(error);
 
-      showAlert(
-        "Internal Server Error!",
-        "danger"
-      );
+      showAlert("Internal Server Error!", "danger");
     }
   };
 
@@ -450,47 +385,31 @@ const AdminUserPage = () => {
     });
   };
 
-  const handleConfirmDelete = async (
-    userId
-  ) => {
+  const handleConfirmDelete = async (userId) => {
     try {
-      const response = await fetch(
-        `/api/admin/user/delete?userId=${userId}`,
-        {
-          method: "DELETE",
-        }
-      );
+      const data = await deleteUser(userId);
 
-      const data = await response.json();
-
-      if (response.ok) {
+      if (data.success) {
         showAlert(
-          data?.msg ||
-          "User deleted successfully!",
+          data.msg || "User deleted successfully!",
           "success"
         );
 
         setUsers((prev) =>
-          prev.filter(
-            (user) => user._id !== userId
-          )
+          prev.filter((user) => user._id !== userId)
         );
 
         return;
       }
 
       showAlert(
-        data?.msg ||
-        "Failed to delete user!",
+        data.msg || "Failed to delete user!",
         "danger"
       );
     } catch (error) {
       console.log(error);
 
-      showAlert(
-        "Internal Server Error!",
-        "danger"
-      );
+      showAlert("Internal Server Error!", "danger");
     }
   };
 

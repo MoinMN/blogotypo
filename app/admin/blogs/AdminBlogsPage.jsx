@@ -16,6 +16,8 @@ import { formatDateForAdmin } from "@components/FormatDate";
 import { exportBlogsToExcel, exportBlogsToPDF } from "@utils/exportdata";
 import { useUI } from "@context/UIContext";
 import UniversalPagination from "@components/UniversalPagination";
+import { deleteBlog } from "@actions/admin/blog/deleteBlog";
+import { getBlogs } from "@actions/admin/blog/getBlogs";
 
 const AdminBlogsPage = () => {
   const { showAlert, showModal } = useUI();
@@ -40,20 +42,29 @@ const AdminBlogsPage = () => {
 
   const fetchBlogs = async () => {
     try {
-      const response = await fetch("/api/admin/blog/get", { method: "GET" });
-      const data = await response.json();
-      if (response?.ok) {
-        setBlogs(data?.data || []);
+      const result = await getBlogs();
+
+      if (result.success) {
+        setBlogs(result.data || []);
         setShowSkeleton(false);
         return;
       }
-      showAlert(data?.msg || "Failed to fetch blogs!", "danger");
+
+      showAlert(
+        result.msg || "Failed to fetch blogs!",
+        "danger"
+      );
+
     } catch (error) {
-      console.log("Error while fetching blogs ", error);
+      console.error("Error while fetching blogs:", error);
+
       showAlert("Internal Server Error!", "danger");
+
+    } finally {
       setShowSkeleton(false);
     }
   };
+
 
   const handleDelete = (blogId) => {
     if (!blogId) return;
@@ -66,42 +77,68 @@ const AdminBlogsPage = () => {
     });
   };
 
+
   const handleConfirmDelete = async (blogId) => {
     try {
-      const response = await fetch(`/api/admin/blog/delete?blogId=${blogId}`, { method: "DELETE" });
-      const data = await response.json();
-      if (response.ok) {
-        showAlert(data?.msg || "Blog deleted successfully!", "success");
-        setBlogs((prev) => prev.filter((blog) => blog._id !== blogId));
+      const result = await deleteBlog(blogId);
+
+      if (result.success) {
+        showAlert(result.msg || "Blog deleted successfully!", "success");
+        setBlogs((prev) => prev.filter((blog) => String(blog._id) !== String(blogId)));
         return;
       }
-      showAlert(data?.msg || "Failed to delete blog!", "danger");
+
+      showAlert(result.msg || "Failed to delete blog!", "danger");
     } catch (error) {
-      console.log("error while deleting blog ", error);
+      console.error("Error while deleting blog:", error);
       showAlert("Internal Server Error!", "danger");
     }
   };
 
   const handleBulkDelete = () => {
     if (selectedBlogs.length === 0) return;
+
     showModal({
       title: "Confirmation",
       body: `Delete ${selectedBlogs.length} selected blogs?`,
       actionBtn: "Delete",
       actionBtnVariant: "danger",
+
       confirmAction: async () => {
         try {
-          await Promise.all(
-            selectedBlogs.map((id) =>
-              fetch(`/api/admin/blog/delete?blogId=${id}`, { method: "DELETE" })
-            )
+          const results = await Promise.all(
+            selectedBlogs.map((id) => deleteBlog(id))
           );
-          setBlogs((prev) => prev.filter((blog) => !selectedBlogs.includes(blog._id)));
+
+          const deletedIds = selectedBlogs.filter(
+            (_, index) => results[index]?.success
+          );
+
+          if (deletedIds.length > 0) {
+            setBlogs((prev) =>
+              prev.filter(
+                (blog) => !deletedIds.includes(String(blog._id))
+              )
+            );
+          }
+
           setSelectedBlogs([]);
           setIsSelectionMode(false);
-          showAlert("Selected blogs deleted successfully!", "success");
+
+          if (deletedIds.length === selectedBlogs.length) {
+            showAlert(
+              "Selected blogs deleted successfully!",
+              "success"
+            );
+          } else {
+            showAlert(
+              `${deletedIds.length} blogs deleted. Some blogs could not be deleted.`,
+              "danger"
+            );
+          }
+
         } catch (error) {
-          console.log(error);
+          console.error(error);
           showAlert("Internal Server Error!", "danger");
         }
       },

@@ -21,6 +21,7 @@ import { useUI } from '@context/UIContext';
 import BackButton from './BackButton';
 import { fetchDashboardRecommendBlog } from '@redux/slices/blog/dashboard.recommend.slice';
 import { useDeleteMyBlogMutation } from '@redux/services/myBlogsApi';
+import { deleteBlog } from '@actions/blog/manageBlog';
 
 const ViewBlog = ({ slug, blogData, recommendBlogs, loading }) => {
   const router = useRouter();
@@ -39,29 +40,61 @@ const ViewBlog = ({ slug, blogData, recommendBlogs, loading }) => {
   const [showSafetyAlert, setShowSafetyAlert] = useState(false);
   const [safetyAccepted, setSafetyAccepted] = useState(false);
 
+
   const handlePostReview = async (e) => {
     e?.preventDefault();
-    if (!reviewData.review || reviewData.star === 0) { showAlert("All field required!", "danger"); return; }
-    if (!session?.user) { showAlert("Please login first!", "danger"); return; }
+
+    if (!reviewData.review?.trim() || reviewData.star === 0) {
+      showAlert("All fields required!", "danger");
+      return;
+    }
+
+    if (!session?.user) {
+      showAlert("Please login first!", "danger");
+      return;
+    }
+
     setIsReviewSubmitting(true);
+
     try {
-      const response = await fetch(`/api/blog/review/post?blogId=${blogData._id}`, {
-        method: 'POST', 'Content-Type': 'application/json', body: JSON.stringify(reviewData)
+      const result = await postReview({
+        blogId: blogData._id,
+        review: reviewData.review,
+        star: Number(reviewData.star),
       });
-      const data = await response.json();
-      if (response.ok) {
-        dispatch(addReviewToBlog({ slug, review: data?.review }));
-        showAlert(data?.msg || "Review has been posted!", "success");
-        setReviewData({ review: '', star: 0 });
+
+      if (result.success) {
+        dispatch(
+          addReviewToBlog({
+            slug,
+            review: result.review,
+          })
+        );
+
+        showAlert(
+          result.msg || "Review has been posted!",
+          "success"
+        );
+
+        setReviewData({
+          review: "",
+          star: 0,
+        });
+
         return;
       }
-      showAlert(data?.msg || "failed to post review!", "danger");
+
+      showAlert(
+        result.msg || "Failed to post review!",
+        "danger"
+      );
     } catch (error) {
+      console.log("Error posting review:", error);
       showAlert("Internal Server Error!", "danger");
     } finally {
       setIsReviewSubmitting(false);
     }
-  }
+  };
 
   const handleConfirmationDeleteBlog = (blogId, blogTitle) => {
     const title = blogTitle?.length > 80 ? `${blogTitle?.substring(0, 80)}...` : blogTitle;
@@ -69,23 +102,34 @@ const ViewBlog = ({ slug, blogData, recommendBlogs, loading }) => {
   }
 
   const handleDeleteBlog = async (blogId) => {
-    if (!blogId) { showAlert("Blog not found!", "danger"); return; }
+    if (!blogId) {
+      showAlert("Blog not found!", "danger");
+      return;
+    }
+
     try {
-      const response = await fetch(`/api/blog?blogId=${blogId}`, { method: "DELETE" });
-      const text = await response.text();
-      if (response.ok) {
+      const result = await deleteBlog(blogId);
+
+      if (result.success) {
         dispatch(removeBlogCache({ slug }));
-        // dispatch(deleteMyBlogCache(blogId));
         await deleteMyBlog(blogId);
         dispatch(fetchDashboardRecommendBlog(null));
-        showAlert(text || "Blog deleted successfully!", "success");
-        router.push(session?.user?.role === 'user' ? '/my-blogs' : '/admin/blogs');
-      } else showAlert(text || "failed to delete blog!", "danger");
+
+        showAlert(result.msg, "success");
+
+        router.push(
+          session?.user?.role === "user"
+            ? "/my-blogs"
+            : "/admin/blogs"
+        );
+      } else {
+        showAlert(result.msg || "Failed to delete blog!", "danger");
+      }
     } catch (error) {
-      console.log(error);
+      console.error(error);
       showAlert("Internal Server Error!", "danger");
     }
-  }
+  };
 
   const handleEditBlog = (blogId) => router.push('/publish-blog?blogId=' + blogId);
 

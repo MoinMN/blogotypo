@@ -8,6 +8,7 @@ import Spinner from 'react-bootstrap/Spinner';
 
 import OtpInputBox from '@app/(auth)/_components/OtpInputBox';
 import { useUI } from '@context/UIContext';
+import { generateOTP } from '@actions/auth/sendOTP';
 
 const RegisterPage = () => {
   const { showAlert } = useUI();
@@ -58,26 +59,25 @@ const RegisterPage = () => {
       return;
     }
 
-    if (!startOtpVerification) {
-      // otp verify route
-      try {
-        const response = await fetch('/api/auth/otp/generate', {
-          method: 'POST',
-          'Content-Type': 'application/json',
-          body: JSON.stringify({ email: userData?.email })
-        });
-        const data = await response.json();
 
-        if (response.ok) {
-          showAlert(data?.msg, "success", "top-right");
-          // starting otp verification 
+    if (!startOtpVerification) {
+      try {
+        const result = await generateOTP({
+          email: userData?.email,
+        });
+
+        if (result.success) {
+          showAlert(result.msg, "success", "top-right");
+
+          // Start OTP verification
           setStartOtpVerification(true);
         } else {
-          showAlert(data?.msg, "danger", "top-right");
+          showAlert(result.msg, "danger", "top-right");
         }
+
       } catch (error) {
         showAlert("Internal Server Error!", "danger", "top-right");
-        console.log(error);
+        console.error(error);
       } finally {
         setIsSubmitting(false);
       }

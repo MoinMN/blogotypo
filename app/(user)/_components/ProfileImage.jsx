@@ -3,35 +3,32 @@
 import { useState } from "react";
 import Form from "react-bootstrap/Form";
 import 'bootstrap/dist/css/bootstrap.min.css';
+import { updateProfileImage } from "@actions/user/updateProfileImage";
 
 const ProfileImage = ({ imageSrc }) => {
-  // store image source
   const [image, setImage] = useState(imageSrc);
 
-  // on image change
   const onChange = async (e) => {
     const file = e.target.files?.[0];
 
     if (!file) return;
 
     try {
-      const data = new FormData();
-      data.set('file', file);
+      const result = await updateProfileImage(file);
 
-      const response = await fetch('/api/update-profile-image', {
-        method: 'POST',
-        body: data
-      });
+      if (!result.success) {
+        throw new Error(result.msg);
+      }
 
-      const res = await response.json();
-
-      if (!response?.ok) throw new Error(res.msg);
-
-      setImage(res?.image);
+      setImage(result.image);
     } catch (error) {
-      console.error(error);
+      console.error("Profile image update error:", error);
+      alert(error.message || "Failed to update profile image!");
+    } finally {
+      setIsUploading(false);
+      e.target.value = "";
     }
-  }
+  };
 
   return (
     <>

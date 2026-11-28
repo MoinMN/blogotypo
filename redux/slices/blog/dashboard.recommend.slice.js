@@ -1,3 +1,8 @@
+import { getBlogsByCategory } from "@actions/blog/recommend/getBlogsByCategory";
+import { getLatestBlogs } from "@actions/blog/recommend/getLatestBlogs";
+import { getPopularBlogs } from "@actions/blog/recommend/getPopularBlogs";
+import { getTopCreatorBlogs } from "@actions/blog/recommend/getTopCreatorBlogs";
+import { getTopRatedBlogs } from "@actions/blog/recommend/getTopRatedBlogs";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
 // One thunk for all 5 API calls
@@ -15,11 +20,11 @@ export const fetchDashboardRecommendBlog = createAsyncThunk(
         topCreatorResponse,
         categoryResponse
       ] = await Promise.all([
-        fetch(`/api/blog/recommend/popular?blogLimit=${blogLimit}`),
-        fetch(`/api/blog/recommend/top-rated?blogLimit=${blogLimit}`),
-        fetch(`/api/blog/recommend/latest?blogLimit=${blogLimit}`),
-        fetch(`/api/blog/recommend/top-creator?blogLimit=${blogLimit}`),
-        fetch(`/api/blog/recommend/category?blogLimit=${blogLimit}&blogCategoryLimit=${blogCategoryLimit}`)
+        getPopularBlogs({ blogLimit: limit }),
+        getTopRatedBlogs({ blogLimit: limit }),
+        getLatestBlogs({ blogLimit }),
+        getTopCreatorBlogs({ blogLimit }),
+        getBlogsByCategory({ blogLimit, blogCategoryLimit }),
       ]);
 
 
@@ -79,16 +84,16 @@ const dashboardRecommendSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-    .addCase(fetchDashboardRecommendBlog.pending, (state) => {
-      state.dashboardRecommendBlogLoading = true;
-      state.dashboardRecommendBlogError = null;
-      state.dashboardRecommendBlogCacheLoaded = false;
-    })
-    .addCase(fetchDashboardRecommendBlog.fulfilled, (state, action) => {
-      state.dashboardRecommendBlogLoading = false;
-      
-      // Stores ALL 5 responses
-      state.trendingBlogs = action.payload.trendingBlogs;
+      .addCase(fetchDashboardRecommendBlog.pending, (state) => {
+        state.dashboardRecommendBlogLoading = true;
+        state.dashboardRecommendBlogError = null;
+        state.dashboardRecommendBlogCacheLoaded = false;
+      })
+      .addCase(fetchDashboardRecommendBlog.fulfilled, (state, action) => {
+        state.dashboardRecommendBlogLoading = false;
+
+        // Stores ALL 5 responses
+        state.trendingBlogs = action.payload.trendingBlogs;
         state.topRatedBlogs = action.payload.topRatedBlogs;
         state.latestBlogs = action.payload.latestBlogs;
         state.topCreatorBlogs = action.payload.topCreatorBlogs;

@@ -7,6 +7,7 @@ import Spinner from 'react-bootstrap/Spinner';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { useUI } from '@context/UIContext';
 import Link from 'next/link';
+import { registerUser } from '@actions/auth/register';
 
 const OtpInputBox = ({ userData, setUserData }) => {
   const router = useRouter();
@@ -69,41 +70,65 @@ const OtpInputBox = ({ userData, setUserData }) => {
     e.preventDefault();
     setIsSubmitting(true);
 
-    // if any one also empty then return
-    if (!otpInputValues?.otpInput1 || !otpInputValues?.otpInput2 || !otpInputValues?.otpInput3 || !otpInputValues?.otpInput4 || !otpInputValues?.otpInput5 || !otpInputValues?.otpInput6) {
+    // Validate OTP inputs
+    if (
+      !otpInputValues?.otpInput1 ||
+      !otpInputValues?.otpInput2 ||
+      !otpInputValues?.otpInput3 ||
+      !otpInputValues?.otpInput4 ||
+      !otpInputValues?.otpInput5 ||
+      !otpInputValues?.otpInput6
+    ) {
       showAlert("Invalid OTP!", "danger", "top-right");
       setIsSubmitting(false);
       return;
     }
 
-    // collect all number in one var
-    const userOtp = Number(otpInputValues?.otpInput1 + otpInputValues?.otpInput2 + otpInputValues?.otpInput3 + otpInputValues?.otpInput4 + otpInputValues?.otpInput5 + otpInputValues?.otpInput6);
+    // Collect OTP digits
+    const userOtp =
+      otpInputValues.otpInput1 +
+      otpInputValues.otpInput2 +
+      otpInputValues.otpInput3 +
+      otpInputValues.otpInput4 +
+      otpInputValues.otpInput5 +
+      otpInputValues.otpInput6;
+
+    // Update state
     setUserData((prev) => ({ ...prev, otp: userOtp }));
 
     try {
-      // above setUserData is not sending updated otp
-      const updatedUserData = { ...userData, otp: userOtp };
-      const response = await fetch('/api/auth/credentials/register', {
-        method: 'POST',
-        'Content-Type': 'application/json',
-        body: JSON.stringify(updatedUserData)
-      });
+      // Create updated user data directly
+      const updatedUserData = {
+        ...userData,
+        otp: userOtp,
+      };
 
-      const data = await response.json();
+      // Call Server Action instead of API
+      const result = await registerUser(updatedUserData);
 
-      if (response.ok) {
-        router.push('/login');
-        showAlert(data?.msg || "User verified!", "success", "top-right");
+      if (result.success) {
+        showAlert(
+          result.msg || "User verified!",
+          "success",
+          "top-right"
+        );
+
+        router.push("/login");
       } else {
-        showAlert(data?.msg || "failed to verify user!", "danger", "top-right");
+        showAlert(
+          result.msg || "Failed to verify user!",
+          "danger",
+          "top-right"
+        );
       }
+
     } catch (error) {
       showAlert("Internal Server Error!", "danger", "top-right");
-      console.log(error);
+      console.error(error);
     } finally {
       setIsSubmitting(false);
     }
-  }
+  };
 
   // masked email function resturn masked email
   const handleEmailMasked = () => {

@@ -1,28 +1,25 @@
+import { searchBlogs } from "@actions/blog/searchBlogs";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
 export const fetchCategoryBlogs = createAsyncThunk(
   "categoryBlogs/fetchCategoryBlogs",
   async (categoryType, { rejectWithValue }) => {
     try {
-      const res = await fetch(
-        `/api/blog/search?text=${categoryType}&from=category`
-      );
+      const result = await searchBlogs({
+        text: categoryType,
+        from: "category",
+      });
 
-      if (res.status === 404) {
-        return {
-          category: categoryType,
-          blogs: [],
-          msg: "No Blog Found!",
-        };
+      if (!result.success) {
+        return rejectWithValue(
+          result.msg || "Failed to load category blogs."
+        );
       }
 
-      if (!res.ok) {
-        return rejectWithValue("Failed to load category blogs.");
-      }
-      const blogs = (await res.json())?.data;
       return {
         category: categoryType,
-        blogs,
+        blogs: result.data || [],
+        msg: result.msg,
       };
     } catch (err) {
       return rejectWithValue(err.message);

@@ -9,6 +9,7 @@ import Tooltip from 'react-bootstrap/Tooltip';
 import { useDispatch } from "@node_modules/react-redux/dist/react-redux";
 import { removeReviewFromBlog } from "@redux/slices/blog/blog.slice";
 import { useUI } from "@context/UIContext";
+import { deleteReview } from "@actions/blog/review/deleteReview";
 
 const CommentBox = ({ review, slug }) => {
   const { data: session } = useSession();
@@ -29,20 +30,32 @@ const CommentBox = ({ review, slug }) => {
 
   const handleConfirmDeleteReview = async (reviewId) => {
     if (!reviewId) return;
+
     try {
-      const response = await fetch(`/api/blog/review/delete?reviewId=${reviewId}`, { method: "DELETE" });
-      const data = await response.json();
-      if (response.ok) {
+      const result = await deleteReview(reviewId);
+
+      if (result.success) {
         dispatch(removeReviewFromBlog({ slug, reviewId }));
-        showAlert(data?.msg || "Review has been deleted!", "success");
-        setDeletedReviews((prev) => ([...prev, reviewId]));
+
+        showAlert(
+          result.msg || "Review has been deleted!",
+          "success"
+        );
+
+        setDeletedReviews((prev) => [...prev, reviewId]);
+
         return;
       }
-      showAlert(data?.msg || "failed to delete review!", "danger");
+
+      showAlert(
+        result.msg || "Failed to delete review!",
+        "danger"
+      );
     } catch (error) {
+      console.log("Error deleting review:", error);
       showAlert("Internal Server Error!", "danger");
     }
-  }
+  };
 
   if (deletedReviews.includes(review?._id)) return null;
 

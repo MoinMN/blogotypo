@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useUI } from '@context/UIContext';
 import { useDeleteMyBlogMutation } from '@redux/services/myBlogsApi';
 import { useState } from 'react';
+import { deleteBlog } from '@actions/blog/manageBlog';
 
 const BlogCard = ({ blog, copiedLinkTitle, setCopiedLinkTitle }) => {
   const { data: session } = useSession();
@@ -56,18 +57,22 @@ const BlogCard = ({ blog, copiedLinkTitle, setCopiedLinkTitle }) => {
   };
 
   const handleDeleteBlog = async (blogId) => {
-    if (!blogId) { showAlert("Blog not found!", "danger"); return; }
+    if (!blogId) {
+      showAlert("Blog not found!", "danger");
+      return;
+    }
+
     try {
-      const response = await fetch(`/api/blog?blogId=${blogId}`, { method: "DELETE" });
-      const text = await response.text();
-      if (response.ok) {
+      const result = await deleteBlog(blogId);
+
+      if (result.success) {
         await deleteMyBlog(blogId);
-        showAlert(text || "Blog deleted successfully!", "success");
+        showAlert(result.msg, "success");
       } else {
-        showAlert(text || "Failed to delete blog", "danger");
+        showAlert(result.msg || "Failed to delete blog!", "danger");
       }
     } catch (error) {
-      console.log('error while deleting blog', error);
+      console.error("Error while deleting blog:", error);
       showAlert("Internal Server Error!", "danger");
     }
   };

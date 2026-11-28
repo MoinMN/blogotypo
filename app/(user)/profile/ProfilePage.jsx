@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import SkeletonBox from '@components/Skeletons/Skeleton';
 import ProfileImage from '../_components/ProfileImage';
 import { useUI } from '@context/UIContext';
+import { getUserData } from '@actions/user/getUserData';
 
 const ProfilePage = () => {
   const { data: session, update } = useSession();
@@ -29,25 +30,28 @@ const ProfilePage = () => {
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        const response = await fetch("/api/user/get-data");
+        const result = await getUserData();
 
-        if (!response.ok) {
-          showAlert("Failed to fetch user data!", "danger");
+        if (!result.success) {
+          showAlert(result.msg || "Failed to fetch user data!", "danger");
           return;
         }
 
-        const data = await response.json();
-        // store user data
-        setUserData(data.user);
-        // store email on passwords lists
-        setPasswords((prev) => ({ ...prev, email: data?.user?.email }));
+        // Store user data
+        setUserData(result.user);
 
-        // update session data
+        // Store email on passwords lists
+        setPasswords((prev) => ({
+          ...prev,
+          email: result.user?.email,
+        }));
+
+        // Update NextAuth session data
         await update({
           user: {
             ...session?.user,
-            name: data?.user?.name,
-          }
+            name: result.user?.name,
+          },
         });
 
       } catch (error) {
@@ -57,6 +61,7 @@ const ProfilePage = () => {
         setShowSkeleton(false);
       }
     };
+
     fetchUserData();
   }, []);
 
@@ -73,37 +78,49 @@ const ProfilePage = () => {
     setUserData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  // update personal details
+  // update personal details  
   const handlePersonalDataSubmit = async () => {
     setIsProfileSubmitting(true);
 
     try {
       if (!userData?.name || !userData?.email) {
         showAlert("Name & Email Required!", "danger");
-        setIsProfileSubmitting(false);
         return;
       }
 
-      const response = await fetch('/api/user/update-data', {
-        method: 'POST',
-        'Content-Type': 'application/json',
-        body: JSON.stringify(userData)
+      const result = await updateUserData(userData);
+
+      if (!result.success) {
+        showAlert(
+          result.msg || "Failed to update user data!",
+          "danger"
+        );
+        return;
+      }
+
+      // Update local user data
+      setUserData((prev) => ({
+        ...prev,
+        name: result.name,
+      }));
+
+      // Update NextAuth session
+      await update({
+        user: {
+          ...session?.user,
+          name: result.name,
+        },
       });
 
-      if (!response.ok) {
-        showAlert(response?.statusText || "Failed to update user data!", "danger");
-        setIsProfileSubmitting(false);
-        return;
-      }
-
       showAlert("Profile updated successfully!", "success");
+
     } catch (error) {
-      console.error('Error updating profile:', error);
+      console.error("Error updating profile:", error);
       showAlert("Failed to update profile!", "danger");
     } finally {
       setIsProfileSubmitting(false);
     }
-  }
+  };
 
   // password data change
   const handlePasswordChange = (e) => {
@@ -120,34 +137,36 @@ const ProfilePage = () => {
       return;
     }
 
-    if (passwords?.new_password !== passwords?.confirm_password) {
-      showAlert("New Password & Confirm Password Mismatched", "danger");
+    if (passwords.new_password !== passwords.confirm_password) {
+      showAlert(
+        "New Password & Confirm Password Mismatched",
+        "danger"
+      );
       setIsPasswordSubmitting(false);
       return;
     }
 
     try {
-      const response = await fetch('/api/user/update-password', {
-        method: 'POST',
-        'Content-Type': 'application/json',
-        body: JSON.stringify(passwords)
-      });
+      const result = await updatePassword(passwords);
 
-      response.text().then(text => {
-        if (response?.ok) {
-          showAlert(text || "Password updated successfully!", "success");
-          setPasswords({ current_password: '', new_password: '', confirm_password: '' });
-        } else {
-          showAlert(text || "Failed to update password!", "danger");
-        }
-      });
+      if (result.success) {
+        showAlert(result.msg, "success");
+
+        setPasswords({
+          current_password: "",
+          new_password: "",
+          confirm_password: "",
+        });
+      } else {
+        showAlert(result.msg || "Failed to update password!", "danger");
+      }
     } catch (error) {
-      console.error('Error updating password:', error);
+      console.error("Error updating password:", error);
       showAlert("Internal Server Error!", "danger");
     } finally {
       setIsPasswordSubmitting(false);
     }
-  }
+  };
 
   return (
     <>
