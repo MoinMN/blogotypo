@@ -7,8 +7,8 @@ import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
 import { getServerSession } from "next-auth";
 import { sendMail } from "@lib/mail/sendMail";
-import bannedTemplate from "@utils/templates/bannedTemplate";
-import unbannedTemplate from "@utils/templates/unbannedTemplate";
+import unbannedTemplate from "@utils/templates/unbannedUserTemplate";
+import bannedTemplate from "@utils/templates/bannedUserTemplate";
 
 // shared: verify the caller is an admin
 async function getAdminUser() {
