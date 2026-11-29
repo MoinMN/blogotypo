@@ -242,7 +242,7 @@ const ViewBlog = ({ slug, blogData, recommendBlogs, loading }) => {
 
           {/* Blog Content */}
           <article
-            className="max-w-none dark:[&_*]:!text-gray-200"
+            className="max-w-none text-gray-900 [&_*]:text-gray-900 dark:text-gray-200 dark:[&_*]:!text-gray-200"
             dangerouslySetInnerHTML={{ __html: blogData?.content }}
           />
         </div>
