@@ -1,200 +1,199 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useSearchParams, usePathname } from "next/navigation";
 import { useUI } from "@context/UIContext";
 import { H1Header } from "@components/Header";
-import SearchBar from "./SearchBar";
-import AdvancedFilters from "./AdvancedFilters";
-import SearchResults from "./SearchResults";
+import BlogSearchBar, { DEFAULT_FILTERS } from "@components/BlogSearchBar";
 import { searchBlogs } from "@actions/blog/searchBlogs";
+import SearchResults from "./SearchResults";
 
-const SearchPage = ({ ITEMS_PER_PAGE, SEARCH_FROM_OPTIONS, SORT_OPTIONS, DATE_OPTIONS }) => {
+const CACHE_TTL = 60 * 1000; // 1 minute
+const cache = new Map(); // "filters|page" -> { time, res }
+const inflight = new Map(); // "filters|page" -> Promise (shared between duplicate calls)
+
+// Keeps the random order of the "nothing searched" view stable between pages.
+// New value on every full page reload => new random order.
+const SESSION_SEED = Date.now().toString(36);
+
+const buildFilterKey = (f) =>
+  JSON.stringify({
+    text: f.text.trim(),
+    from: f.from,
+    date: f.date,
+    sort: f.sort,
+    rating: f.rating,
+    categories: [...f.categories].sort(),
+  });
+
+// One request per key: React Strict Mode (dev) runs effects twice, and server
+// actions run one at a time, so a duplicate call would double the wait.
+const fetchPage = (key, params) => {
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.time < CACHE_TTL) return Promise.resolve(cached.res);
+  if (inflight.has(key)) return inflight.get(key);
+
+  const promise = searchBlogs(params)
+    .then((res) => {
+      if (res?.success) cache.set(key, { time: Date.now(), res });
+      return res;
+    })
+    .finally(() => inflight.delete(key));
+
+  inflight.set(key, promise);
+  return promise;
+};
+
+const SearchPage = ({ ITEMS_PER_PAGE, CATEGORIES = [] }) => {
   const { showAlert } = useUI();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [search, setSearch] = useState(searchParams.get("text") || "");
-  const [searchFrom, setSearchFrom] = useState(searchParams.get("from") || "all");
-  const [dateInterval, setDateInterval] = useState(searchParams.get("date") || "all");
-  const [sortOption, setSortOption] = useState(searchParams.get("sort") || "date-desc");
-  const [currentPage, setCurrentPage] = useState(Number(searchParams.get("page")) || 1);
-  const [filteredBlogs, setFilteredBlogs] = useState([]);
-  const [showSkeleton, setShowSkeleton] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
+  // Filters start from the URL so shared links work
+  const [filters, setFilters] = useState(() => ({
+    ...DEFAULT_FILTERS,
+    text: searchParams.get("text") || "",
+    from: searchParams.get("from") || "all",
+    date: searchParams.get("date") || "all",
+    sort: searchParams.get("sort") || "date-desc",
+    rating: Number(searchParams.get("rating")) || 0,
+    categories: (searchParams.get("cats") || "").split(",").filter(Boolean),
+  }));
+
+  // The page belongs to a set of filters: changing a filter => page 1,
+  // with no extra request
+  const filterKey = buildFilterKey(filters);
+  const [pageState, setPageState] = useState(() => ({
+    key: filterKey,
+    page: Number(searchParams.get("page")) || 1,
+  }));
+  const currentPage = pageState.key === filterKey ? pageState.page : 1;
+  const requestKey = `${filterKey}|${currentPage}`;
+
+  const [data, setData] = useState({
+    key: null,
+    blogs: [],
+    total: 0,
+    totalPages: 0,
+    limit: ITEMS_PER_PAGE,
+  });
   const [copiedLinkTitle, setCopiedLinkTitle] = useState("");
 
-  const pushParams = useCallback((overrides = {}) => {
-    const params = new URLSearchParams();
-    const text = overrides.text ?? search;
-    const from = overrides.from ?? searchFrom;
-    const date = overrides.date ?? dateInterval;
-    const sort = overrides.sort ?? sortOption;
-    const page = overrides.page ?? currentPage;
+  // Loading until the data on screen belongs to the current filters + page
+  const isLoading = data.key !== requestKey;
 
-    if (text) params.set("text", text);
-    if (from !== "all") params.set("from", from);
-    if (date !== "all") params.set("date", date);
-    if (sort !== "date-desc") params.set("sort", sort);
-    if (page > 1) params.set("page", page);
+  // Fetch ONLY the current page
+  useEffect(() => {
+    let ignore = false;
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [search, searchFrom, dateInterval, sortOption, currentPage, pathname, router]);
+    fetchPage(requestKey, {
+      text: filters.text.trim(),
+      from: filters.from,
+      date: filters.date,
+      sort: filters.sort,
+      rating: filters.rating,
+      categories: filters.categories,
+      page: currentPage,
+      limit: ITEMS_PER_PAGE,
+      seed: SESSION_SEED,
+    })
+      .then((res) => {
+        if (ignore) return; // a newer search replaced this one
 
-  const applyFilters = (raw, overrides = {}) => {
-    const text = (overrides.text ?? search).toLowerCase();
-    const from = overrides.from ?? searchFrom;
-    const date = overrides.date ?? dateInterval;
-    const sort = overrides.sort ?? sortOption;
-
-    let blogs = raw.filter((blog) => {
-      if (from === "all") return blog.title.toLowerCase().includes(text) || blog.content.toLowerCase().includes(text) || blog.categories.includes(text) || blog.creator?.name?.toLowerCase().includes(text);
-      if (from === "title") return blog.title.toLowerCase().includes(text);
-      if (from === "category") return blog.categories.includes(text);
-      if (from === "content") return blog.content.toLowerCase().includes(text);
-      if (from === "author") return blog.creator?.name?.toLowerCase().includes(text);
-      return false;
-    });
-
-    const now = new Date();
-    if (date === "today") blogs = blogs.filter(b => new Date(b.date).toDateString() === now.toDateString());
-    else if (date === "week") { const ago = new Date(now); ago.setDate(ago.getDate() - 7); blogs = blogs.filter(b => new Date(b.date) >= ago); }
-    else if (date === "month") { const ago = new Date(now); ago.setMonth(ago.getMonth() - 1); blogs = blogs.filter(b => new Date(b.date) >= ago); }
-
-    if (sort === "date-asc") blogs.sort((a, b) => new Date(a.date) - new Date(b.date));
-    if (sort === "date-desc") blogs.sort((a, b) => new Date(b.date) - new Date(a.date));
-    if (sort === "title-asc") blogs.sort((a, b) => a.title.localeCompare(b.title));
-    if (sort === "title-desc") blogs.sort((a, b) => b.title.localeCompare(a.title));
-
-    setFilteredBlogs(blogs);
-  };
-
-
-  const handleSearch = useCallback(
-    async (overrides = {}, blogLimit = "no-limit") => {
-      const text = overrides.text ?? search;
-      const from = overrides.from ?? searchFrom;
-
-      setShowSkeleton(true);
-
-      try {
-        const result = await searchBlogs({
-          text: text.trim(),
-          from,
-          blogLimit,
-        });
-
-        if (!result.success) {
-          showAlert(
-            result.msg || "Failed to search blogs!",
-            "danger"
-          );
-          applyFilters([], overrides);
+        if (!res?.success) {
+          showAlert(res?.msg || "Failed to search blogs!", "danger");
+          setData({ key: requestKey, blogs: [], total: 0, totalPages: 0, limit: ITEMS_PER_PAGE });
           return;
         }
 
-        applyFilters(result.data || [], overrides);
-      } catch (error) {
+        // Page number in the URL is beyond the last page -> jump to the last one
+        if (res.total > 0 && res.data.length === 0 && currentPage > 1) {
+          setPageState({ key: filterKey, page: res.totalPages });
+          return;
+        }
+
+        setData({
+          key: requestKey,
+          blogs: res.data,
+          total: res.total,
+          totalPages: res.totalPages,
+          // the server decides the real page size (50 for the random view)
+          limit: res.limit || ITEMS_PER_PAGE,
+        });
+      })
+      .catch((error) => {
+        if (ignore) return;
         console.log("Error while searching blogs:", error);
         showAlert("Internal Server Error", "danger");
-      } finally {
-        setShowSkeleton(false);
-      }
-    }, [search, searchFrom, dateInterval, sortOption]
-  );
+        setData({ key: requestKey, blogs: [], total: 0, totalPages: 0, limit: ITEMS_PER_PAGE });
+      });
 
+    return () => {
+      ignore = true;
+    };
+  }, [requestKey]);
+
+  // Keep the URL in sync WITHOUT a router navigation (router.replace can
+  // interfere with a server action that is still running)
   useEffect(() => {
-    if (!search.trim()) {
-      setIsTyping(false);
-      handleSearch({}, 15);
-      pushParams({ text: "", page: 1 });
-      return;
-    }
-    setIsTyping(true);
-    const t = setTimeout(() => {
-      setIsTyping(false);
-      setCurrentPage(1);
-      pushParams({ page: 1 });
-      handleSearch();
-    }, 500);
-    return () => clearTimeout(t);
-  }, [search, searchFrom]);
+    const params = new URLSearchParams();
+    if (filters.text.trim()) params.set("text", filters.text.trim());
+    if (filters.from !== "all") params.set("from", filters.from);
+    if (filters.date !== "all") params.set("date", filters.date);
+    if (filters.sort !== "date-desc") params.set("sort", filters.sort);
+    if (filters.rating > 0) params.set("rating", filters.rating);
+    if (filters.categories.length) params.set("cats", filters.categories.join(","));
+    if (currentPage > 1) params.set("page", currentPage);
 
-  useEffect(() => {
-    if (filteredBlogs.length > 0) applyFilters(filteredBlogs);
-  }, [sortOption, dateInterval]);
-
-  useEffect(() => { handleSearch({}, 15); }, []);
-
-  const onFilterChange = (key, value, setter) => {
-    setter(value);
-    setCurrentPage(1);
-    pushParams({ [key]: value, page: 1 });
-  };
+    const query = params.toString();
+    const url = query ? `${pathname}?${query}` : pathname;
+    const current = window.location.pathname + window.location.search;
+    if (url !== current) window.history.replaceState(window.history.state, "", url);
+  }, [requestKey]);
 
   const onPageChange = (page) => {
-    setCurrentPage(page);
-    pushParams({ page });
+    setPageState({ key: filterKey, page });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedBlogs = filteredBlogs.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  const isBusy = showSkeleton || isTyping;
-  const hasResults = !isBusy && filteredBlogs.length > 0;
-  const hasNoResult = !isBusy && filteredBlogs.length === 0 && search.trim();
+  const hasActiveFilters =
+    Boolean(filters.text.trim()) ||
+    filters.date !== "all" ||
+    filters.rating > 0 ||
+    filters.categories.length > 0;
 
   return (
     <div className="max-w-7xl mx-auto max-md:px-3 md:px-6 max-md:py-5 md:py-8">
 
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 max-md:mb-4 md:mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-0.5">
-            <div className="w-6 h-px bg-indigo-500" />
-            <span className="text-indigo-500 dark:text-indigo-400 max-md:text-[10px] md:text-xs font-semibold tracking-widest uppercase">Discover</span>
-          </div>
-          <H1Header>Search Blogs</H1Header>
+      <div className="max-md:mb-4 md:mb-6">
+        <div className="flex items-center gap-2 mb-0.5">
+          <div className="w-6 h-px bg-indigo-500" />
+          <span className="text-indigo-500 dark:text-indigo-400 max-md:text-[10px] md:text-xs font-semibold tracking-widest uppercase">Discover</span>
         </div>
-        <button
-          onClick={() => setShowAdvancedFilter(p => !p)}
-          className={`flex items-center gap-2 max-md:px-3 md:px-4 max-md:py-1.5 md:py-2 max-md:text-xs md:text-sm font-semibold rounded-xl border transition-all duration-200
-            ${showAdvancedFilter
-              ? "bg-indigo-600 border-indigo-600 text-gray-100"
-              : "bg-gray dark:bg-gray-100/5 border-gray-200 dark:border-gray-100/10 text-gray-600 dark:text-gray-300 hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-indigo-400"
-            }`}
-        >
-          <i className={`fa-solid fa-sliders max-md:text-[10px] md:text-xs transition-transform duration-300 ${showAdvancedFilter ? "rotate-90" : ""}`} />
-          Filters
-          {showAdvancedFilter && <i className="fa-solid fa-xmark max-md:text-[10px] md:text-xs" />}
-        </button>
+        <H1Header>Search Blogs</H1Header>
       </div>
 
-      <SearchBar
-        search={search} setSearch={setSearch}
-        searchFrom={searchFrom} setSearchFrom={setSearchFrom}
-        onFilterChange={onFilterChange} isTyping={isTyping}
-        showSkeleton={showSkeleton} filteredBlogsLength={filteredBlogs.length}
-        currentPage={currentPage} itemsPerPage={ITEMS_PER_PAGE}
-        SEARCH_FROM_OPTIONS={SEARCH_FROM_OPTIONS}
-      />
-
-      <AdvancedFilters
-        showAdvancedFilter={showAdvancedFilter}
-        sortOption={sortOption} dateInterval={dateInterval} searchFrom={searchFrom}
-        onFilterChange={onFilterChange} setSortOption={setSortOption}
-        setDateInterval={setDateInterval} setSearchFrom={setSearchFrom}
-        SORT_OPTIONS={SORT_OPTIONS} DATE_OPTIONS={DATE_OPTIONS} SEARCH_FROM_OPTIONS={SEARCH_FROM_OPTIONS}
+      <BlogSearchBar
+        className="max-md:mb-4 md:mb-5"
+        value={filters}
+        onChange={setFilters}
+        categories={CATEGORIES}
+        loading={isLoading}
+        total={hasActiveFilters && !isLoading ? data.total : undefined}
       />
 
       <SearchResults
-        isBusy={isBusy} hasResults={hasResults} hasNoResult={hasNoResult}
-        paginatedBlogs={paginatedBlogs} filteredBlogs={filteredBlogs}
-        search={search} currentPage={currentPage} itemsPerPage={ITEMS_PER_PAGE}
-        onPageChange={onPageChange} copiedLinkTitle={copiedLinkTitle}
-        setCopiedLinkTitle={setCopiedLinkTitle} handleSearch={handleSearch}
+        isBusy={isLoading}
+        blogs={data.blogs}
+        total={data.total}
+        search={filters.text}
+        hasActiveFilters={hasActiveFilters}
+        currentPage={currentPage}
+        itemsPerPage={data.limit}
+        onPageChange={onPageChange}
+        copiedLinkTitle={copiedLinkTitle}
+        setCopiedLinkTitle={setCopiedLinkTitle}
       />
     </div>
   );

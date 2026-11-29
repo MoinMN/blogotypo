@@ -1,4 +1,5 @@
 import NextAuth from 'next-auth';
+import { after } from "next/server";
 import GoogleProvider from 'next-auth/providers/google';
 import GithubProvider from 'next-auth/providers/github';
 import CredentialsProvider from 'next-auth/providers/credentials';
@@ -94,10 +95,16 @@ export const authOptions = {
             });
             await newUser.save();
 
-            await sendMail({
-              to: newUser.email,
-              subject: 'Welcome to Blogotypo!',
-              html: welcomeTemplate(newUser.name)
+            after(async () => {
+              try {
+                await sendMail({
+                  to: newUser.email,
+                  subject: "Welcome to Blogotypo!",
+                  html: welcomeTemplate(newUser.name),
+                });
+              } catch (mailError) {
+                console.error("Welcome email failed:", mailError);
+              }
             });
 
             token = {

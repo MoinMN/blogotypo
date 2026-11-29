@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import User from "@models/user";
 import OTPModel from "@models/OTP";
 import connectMongoDB from "@utils/database";
@@ -57,16 +58,19 @@ export async function registerUser({ email, name, password, otp }) {
 
     await OTPModel.deleteOne({ email });
 
-    // Email failure shouldn't undo registration.
-    try {
-      await sendMail({
-        to: user.email,
-        subject: "Welcome to Blogotypo!",
-        html: welcomeTemplate(user.name),
-      });
-    } catch (mailError) {
-      console.error("Welcome email failed:", mailError);
-    }
+    // Runs AFTER the response is sent, so the user doesn't wait for the mail.
+    // A mail failure never affects registration.
+    after(async () => {
+      try {
+        await sendMail({
+          to: user.email,
+          subject: "Welcome to Blogotypo!",
+          html: welcomeTemplate(user.name),
+        });
+      } catch (mailError) {
+        console.error("Welcome email failed:", mailError);
+      }
+    });
 
     return {
       success: true,

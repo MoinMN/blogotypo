@@ -1,10 +1,14 @@
 "use server";
 
+import { after } from "next/server";
 import Blog from "@models/blog";
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
 import { getServerSession } from "next-auth";
+import { sendMail } from "@lib/mail/sendMail";
+import bannedTemplate from "@utils/templates/bannedTemplate";
+import unbannedTemplate from "@utils/templates/unbannedTemplate";
 
 // shared: verify the caller is an admin
 async function getAdminUser() {
@@ -17,6 +21,27 @@ async function getAdminUser() {
   }).select("_id role");
 
   return adminUser?.role === "admin" ? adminUser : null;
+}
+
+// shared: send one mail to each user AFTER the response is sent.
+// One by one so a big bulk action doesn't flood the mail server, and one
+// failed mail never stops the others.
+function sendMailsAfterResponse(recipients, subject, template) {
+  if (!recipients.length) return;
+
+  after(async () => {
+    for (const { email, name } of recipients) {
+      try {
+        await sendMail({
+          to: email,
+          subject,
+          html: template(name),
+        });
+      } catch (mailError) {
+        console.error(`Mail "${subject}" failed for ${email}:`, mailError);
+      }
+    }
+  });
 }
 
 // BULK BAN USERS
@@ -59,13 +84,20 @@ export async function bulkBan(ids, reason = "") {
     const users = await User.find({
       _id: { $in: validIds, $ne: adminUser._id },
       role: { $ne: "admin" },
-    }).select("_id");
+    })
+      .select("_id email name isBanned")
+      .lean();
 
     if (users.length === 0) {
       return { success: false, msg: "No eligible users to ban!" };
     }
 
     const userIds = users.map((user) => user._id);
+
+    // only users who are not banned yet get the email
+    const toNotify = users
+      .filter((user) => user.isBanned !== true && user.email)
+      .map((user) => ({ email: user.email, name: user.name }));
 
     const userResult = await User.updateMany(
       { _id: { $in: userIds } },
@@ -85,6 +117,13 @@ export async function bulkBan(ids, reason = "") {
       { creator: { $in: userIds } },
       { $set: { creatorBanned: true } },
       { strict: false }
+    );
+
+    // email after the response is sent (admin doesn't wait)
+    sendMailsAfterResponse(
+      toNotify,
+      "Your Blogotypo Account Has Been Banned",
+      bannedTemplate
     );
 
     return {
@@ -128,13 +167,20 @@ export async function bulkUnban(ids) {
     const users = await User.find({
       _id: { $in: validIds, $ne: adminUser._id },
       role: { $ne: "admin" },
-    }).select("_id");
+    })
+      .select("_id email name isBanned")
+      .lean();
 
     if (users.length === 0) {
       return { success: false, msg: "No eligible users to unban!" };
     }
 
     const userIds = users.map((user) => user._id);
+
+    // only users who really were banned get the "restored" email
+    const toNotify = users
+      .filter((user) => user.isBanned === true && user.email)
+      .map((user) => ({ email: user.email, name: user.name }));
 
     const userResult = await User.updateMany(
       { _id: { $in: userIds } },
@@ -154,6 +200,13 @@ export async function bulkUnban(ids) {
       { creator: { $in: userIds } },
       { $set: { creatorBanned: false } },
       { strict: false }
+    );
+
+    // email after the response is sent (admin doesn't wait)
+    sendMailsAfterResponse(
+      toNotify,
+      "Your Blogotypo Account Has Been Restored",
+      unbannedTemplate
     );
 
     return {

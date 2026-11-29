@@ -1,6 +1,7 @@
 "use server";
 
 import { sendMail } from "@lib/mail/sendMail";
+import { after } from "next/server";
 import OTPModel from "@models/OTP";
 import connectMongoDB from "@utils/database";
 import otpTemplate from "@utils/templates/otpTemplate";
@@ -34,11 +35,16 @@ export async function generateOTP({ email }) {
       }
     );
 
-    // Send OTP email
-    await sendMail({
-      to: email,
-      subject: "OTP Verification for Your Blogotypo Account",
-      html: otpTemplate(otp),
+    after(async () => {
+      try {
+        await sendMail({
+          to: email,
+          subject: "OTP Verification for Your Blogotypo Account",
+          html: otpTemplate(otp),
+        });
+      } catch (mailError) {
+        console.error("OTP send mail:", mailError);
+      }
     });
 
     return {

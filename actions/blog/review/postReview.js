@@ -1,6 +1,7 @@
 "use server";
 
 import { sendMail } from "@lib/mail/sendMail";
+import { after } from "next/server";
 import Blog from "@models/blog";
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
@@ -93,24 +94,26 @@ export async function postReview({ blogId, review, star }) {
 
     // Send notification email separately.
     // Email failure should not undo a successfully saved review.
-    if (updatedBlog.creator?.email) {
-      try {
-        await sendMail({
-          to: updatedBlog.creator.email,
-          subject: `💬 New Review on "${blog.title}" - Blogotypo`,
-          html: newReviewTemplate(
-            updatedBlog.creator.name,
-            user.name,
-            blog.title,
-            review.trim(),
-            star,
-            blog.slug
-          ),
-        });
-      } catch (emailError) {
-        console.error("Error sending review notification:", emailError);
+    after(async () => {
+      if (updatedBlog.creator?.email) {
+        try {
+          await sendMail({
+            to: updatedBlog.creator.email,
+            subject: `💬 New Review on "${blog.title}" - Blogotypo`,
+            html: newReviewTemplate(
+              updatedBlog.creator.name,
+              user.name,
+              blog.title,
+              review.trim(),
+              star,
+              blog.slug
+            ),
+          });
+        } catch (emailError) {
+          console.error("Error sending review notification:", emailError);
+        }
       }
-    }
+    });
 
     return {
       success: true,
