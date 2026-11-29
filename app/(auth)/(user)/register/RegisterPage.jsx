@@ -88,7 +88,6 @@ const RegisterPage = () => {
       return;
     }
 
-
     if (!startOtpVerification) {
       try {
         const result = await generateOTP({

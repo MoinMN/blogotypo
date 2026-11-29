@@ -14,10 +14,7 @@ export async function getDashboardStats() {
     const session = await getServerSession();
 
     if (!session?.user?.email) {
-      return {
-        success: false,
-        msg: "Please login first!",
-      };
+      return { success: false, msg: "Please login first!" };
     }
 
     // Verify admin role
@@ -26,10 +23,7 @@ export async function getDashboardStats() {
     }).select("role");
 
     if (!requestedUser || requestedUser.role !== "admin") {
-      return {
-        success: false,
-        msg: "Unauthorized Access!",
-      };
+      return { success: false, msg: "Unauthorized Access!" };
     }
 
     // Date ranges
@@ -39,75 +33,41 @@ export async function getDashboardStats() {
     const lastMonth = moment().subtract(1, "months").startOf("month");
     const thisYear = moment().startOf("year");
     const lastYear = moment().subtract(1, "years").startOf("year");
+    const last30Days = moment().subtract(30, "days").startOf("day");
 
-    // User statistics
-    const userStatsPromise = Promise.all([
-      User.countDocuments({
-        createdAt: { $gte: today.toDate() },
+    // Builds the 6 range counts for any model/date field
+    const rangeCounts = (Model, field) => [
+      Model.countDocuments({ [field]: { $gte: today.toDate() } }),
+      Model.countDocuments({
+        [field]: { $gte: yesterday.toDate(), $lt: today.toDate() },
       }),
-      User.countDocuments({
-        createdAt: {
-          $gte: yesterday.toDate(),
-          $lt: today.toDate(),
-        },
+      Model.countDocuments({ [field]: { $gte: thisMonth.toDate() } }),
+      Model.countDocuments({
+        [field]: { $gte: lastMonth.toDate(), $lt: thisMonth.toDate() },
       }),
-      User.countDocuments({
-        createdAt: { $gte: thisMonth.toDate() },
+      Model.countDocuments({ [field]: { $gte: thisYear.toDate() } }),
+      Model.countDocuments({
+        [field]: { $gte: lastYear.toDate(), $lt: thisYear.toDate() },
       }),
-      User.countDocuments({
-        createdAt: {
-          $gte: lastMonth.toDate(),
-          $lt: thisMonth.toDate(),
-        },
-      }),
-      User.countDocuments({
-        createdAt: { $gte: thisYear.toDate() },
-      }),
-      User.countDocuments({
-        createdAt: {
-          $gte: lastYear.toDate(),
-          $lt: thisYear.toDate(),
-        },
-      }),
-      User.countDocuments(),
-    ]);
+    ];
 
-    // Blog statistics
-    const blogStatsPromise = Promise.all([
-      Blog.countDocuments({
-        date: { $gte: today.toDate() },
-      }),
-      Blog.countDocuments({
-        date: {
-          $gte: yesterday.toDate(),
-          $lt: today.toDate(),
-        },
-      }),
-      Blog.countDocuments({
-        date: { $gte: thisMonth.toDate() },
-      }),
-      Blog.countDocuments({
-        date: {
-          $gte: lastMonth.toDate(),
-          $lt: thisMonth.toDate(),
-        },
-      }),
-      Blog.countDocuments({
-        date: { $gte: thisYear.toDate() },
-      }),
-      Blog.countDocuments({
-        date: {
-          $gte: lastYear.toDate(),
-          $lt: thisYear.toDate(),
-        },
-      }),
-      Blog.countDocuments(),
-    ]);
-
-    // Execute both groups concurrently
-    const [users, blogs] = await Promise.all([
-      userStatsPromise,
-      blogStatsPromise,
+    const [users, blogs, activeAuthorsResult] = await Promise.all([
+      Promise.all([
+        ...rangeCounts(User, "createdAt"),
+        User.countDocuments(), // 6 total
+        User.countDocuments({ isBanned: true }), // 7 banned
+      ]),
+      Promise.all([
+        ...rangeCounts(Blog, "date"),
+        Blog.countDocuments(), // 6 total
+        Blog.countDocuments({ creatorBanned: true }), // 7 banned
+      ]),
+      // Unique authors who published in the last 30 days
+      Blog.aggregate([
+        { $match: { date: { $gte: last30Days.toDate() } } },
+        { $group: { _id: "$author" } },
+        { $count: "count" },
+      ]),
     ]);
 
     const userStats = {
@@ -118,6 +78,7 @@ export async function getDashboardStats() {
       thisYear: users[4],
       lastYear: users[5],
       total: users[6],
+      banned: users[7],
     };
 
     const blogStats = {
@@ -128,20 +89,38 @@ export async function getDashboardStats() {
       thisYear: blogs[4],
       lastYear: blogs[5],
       total: blogs[6],
+      banned: blogs[7],
     };
 
-    return {
-      success: true,
-      userStats,
-      blogStats,
+    // ---- Insights ----
+    // Growth: new users this month vs last month
+    let growth = 0;
+    if (userStats.lastMonth > 0) {
+      growth =
+        ((userStats.thisMonth - userStats.lastMonth) / userStats.lastMonth) *
+        100;
+    } else if (userStats.thisMonth > 0) {
+      growth = 100;
+    }
+
+    // Engagement: % of users who published in the last 30 days
+    const activeAuthors = activeAuthorsResult[0]?.count || 0;
+    const engagementRate =
+      userStats.total > 0 ? (activeAuthors / userStats.total) * 100 : 0;
+
+    const engagementLabel =
+      engagementRate >= 40 ? "High" : engagementRate >= 15 ? "Medium" : "Low";
+
+    const insights = {
+      growth: Number(growth.toFixed(1)),
+      activeAuthors,
+      engagementRate: Number(engagementRate.toFixed(1)),
+      engagementLabel,
     };
 
+    return { success: true, userStats, blogStats, insights };
   } catch (error) {
     console.error("Error while fetching dashboard stats:", error);
-
-    return {
-      success: false,
-      msg: "Internal Server Error!",
-    };
+    return { success: false, msg: "Internal Server Error!" };
   }
 }

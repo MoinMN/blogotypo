@@ -10,6 +10,8 @@ const LIMITS = {
   categoryTotalMax: 200,
 };
 
+const CATEGORY_PATTERN = /^[\p{L}\p{M} ]+$/u;
+
 // Normalize title and category whitespace.
 export const normalizeText = (value = "") =>
   String(value)
@@ -107,6 +109,18 @@ export const validateBlogData = ({
   if (cleanCategories.length > LIMITS.categoriesMax) {
     errors.push(
       `Maximum ${LIMITS.categoriesMax} categories are allowed.`
+    );
+  }
+
+  const invalidCategories = cleanCategories.filter(
+    (category) => !CATEGORY_PATTERN.test(category)
+  );
+
+  if (invalidCategories.length > 0) {
+    errors.push(
+      `Categories can contain only letters and spaces, with no numbers or special characters: ${invalidCategories
+        .slice(0, 3)
+        .join(", ")}`
     );
   }
 

@@ -93,8 +93,6 @@ export async function getBlogsByCategory({
       },
     ]);
 
-    console.log(blogsByCategory);
-
     return {
       success: true,
       data: JSON.parse(JSON.stringify(blogsByCategory)),

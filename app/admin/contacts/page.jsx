@@ -1,6 +1,6 @@
 import "bootstrap/dist/css/bootstrap.min.css";
 import { createMetadata } from "@lib/metadataClient";
-import AdminContactPage from "./AdminContactPage";
+import AdminContactPage from "./_components/AdminContactPage";
 
 export const metadata = createMetadata({
   title: "Admin Contact Management - Blogotypo",

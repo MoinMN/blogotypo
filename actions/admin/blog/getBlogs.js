@@ -1,66 +1,65 @@
 "use server";
 
 import Blog from "@models/blog";
-import User from "@models/user";
 import connectMongoDB from "@utils/database";
-import { getServerSession } from "next-auth";
+import { verifyAdmin } from "../verifyAdmin";
+import { buildBlogQuery, getBlogSortDirection } from "./blogQuery";
 
-export async function getBlogs() {
+const MAX_LIMIT = 100;
+
+export async function getBlogs(params = {}) {
   try {
     await connectMongoDB();
 
-    // Verify session
-    const session = await getServerSession();
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
-    if (!session?.user?.email) {
-      return {
-        success: false,
-        msg: "Please login first!",
-      };
-    }
+    const page = Math.max(1, parseInt(params.page) || 1);
+    const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(params.limit) || 10));
+    const dir = getBlogSortDirection(params.sort);
+    const query = await buildBlogQuery(params);
 
-    // Verify admin role from database
-    const requestedUser = await User.findOne({
-      email: session.user.email,
-    }).select("role");
-
-    if (!requestedUser || requestedUser.role !== "admin") {
-      return {
-        success: false,
-        msg: "Unauthorized Access!",
-      };
-    }
-
-    // Fetch blogs
-    const blogs = await Blog.find()
-      .populate({
-        path: "creator",
-        select: "_id name email bannedAt banReason bannedBy",
-        populate: {
-          path: "bannedBy",
-          select: "_id name email",
+    const [blogs, total] = await Promise.all([
+      // Aggregation so views/reviews are counted inside MongoDB instead of
+      // sending the whole viewedBy / reviews arrays to the browser.
+      Blog.aggregate([
+        { $match: query },
+        { $sort: { date: dir, _id: dir } },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        {
+          $project: {
+            title: 1,
+            thumbnail_image: 1,
+            categories: 1,
+            date: 1,
+            slug: 1,
+            creator: 1,
+            creatorBanned: 1,
+            viewsCount: { $size: { $ifNull: ["$viewedBy", []] } },
+            reviewsCount: { $size: { $ifNull: ["$reviews", []] } },
+          },
         },
-      })
-      .select(
-        "_id title thumbnail_image categories date viewedBy reviews slug creatorBanned"
-      )
-      .sort({ date: -1 })
-      .lean();
+      ]),
+      Blog.countDocuments(query),
+    ]);
 
-    // Convert MongoDB values into serializable plain data
-    const serializedBlogs = JSON.parse(JSON.stringify(blogs));
+    const populated = await Blog.populate(blogs, {
+      path: "creator",
+      select: "_id name email bannedAt banReason bannedBy",
+      populate: { path: "bannedBy", select: "_id name email" },
+    });
 
     return {
       success: true,
-      data: serializedBlogs,
+      data: JSON.parse(JSON.stringify(populated)),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
     };
-
   } catch (error) {
     console.error("Error while fetching blogs:", error);
-
-    return {
-      success: false,
-      msg: "Internal Server Error!",
-    };
+    return { success: false, msg: "Internal Server Error!" };
   }
 }

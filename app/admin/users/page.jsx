@@ -1,5 +1,5 @@
 import "bootstrap/dist/css/bootstrap.min.css";
-import AdminUserPage from "./AdminUserPage";
+import AdminUserPage from "./_components/AdminUserPage";
 import { createMetadata } from "@lib/metadataClient";
 
 export const metadata = createMetadata({
