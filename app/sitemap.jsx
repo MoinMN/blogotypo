@@ -10,7 +10,9 @@ export default async function sitemap() {
 
   await connectMongoDB();
 
-  const blogs = await Blog.find()
+  const notBanned = { creatorBanned: { $ne: true } };
+
+  const blogs = await Blog.find(notBanned)
     .select("slug updatedAt")
     .lean();
 
@@ -21,7 +23,7 @@ export default async function sitemap() {
     priority: 0.8,
   }));
 
-  const categories = await Blog.distinct("categories");
+  const categories = await Blog.distinct("categories", notBanned);
 
   const categoryUrls = categories.map((category) => ({
     url: `${baseUrl}/blog/category/${category}`,

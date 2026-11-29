@@ -37,7 +37,7 @@ export async function searchBlogs({
 
     const regex = new RegExp(escapeRegex(search), "i");
 
-    let query = {};
+    let query = { creatorBanned: { $ne: true } };
 
     if (search) {
       if (from === "title") {
@@ -61,19 +61,12 @@ export async function searchBlogs({
 
         const userIds = users.map((user) => user._id);
 
-        query = {
-          $and: [
-            { creatorBanned: { $ne: true } },
-            {
-              $or: [
-                { title: regex },
-                { content: regex },
-                { categories: regex },
-                { creator: { $in: userIds } },
-              ],
-            },
-          ],
-        };
+        query.$or = [
+          { title: regex },
+          { content: regex },
+          { categories: regex },
+          { creator: { $in: userIds } },
+        ];
       }
     }
 

@@ -59,6 +59,35 @@ const RegisterPage = () => {
       return;
     }
 
+    const name = userData?.name?.trim();
+
+    if (name.length < 2) {
+      setError((prev) => ({
+        ...prev,
+        name: "Name must be at least 2 characters!",
+      }));
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (name.length > 30) {
+      setError((prev) => ({
+        ...prev,
+        name: "Name cannot exceed 30 characters!",
+      }));
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (!/^[\p{L}\p{M}]+(?:[ '\u2019-][\p{L}\p{M}]+)*$/u.test(name)) {
+      setError((prev) => ({
+        ...prev,
+        name: "Please enter a valid name!",
+      }));
+      setIsSubmitting(false);
+      return;
+    }
+
 
     if (!startOtpVerification) {
       try {
