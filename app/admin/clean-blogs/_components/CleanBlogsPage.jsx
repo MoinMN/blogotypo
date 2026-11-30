@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -6,6 +5,7 @@ import {
   cleanBannedBlogs,
   getBannedBlogsCount,
 } from "@actions/admin/blog/cleanBannedBlogs";
+import ConfirmModal from "@/components/admin/ConfirmModal";
 
 const CleanBlogsPage = () => {
   const [count, setCount] = useState(0);
@@ -99,17 +99,7 @@ const CleanBlogsPage = () => {
           disabled={loading || cleaning || count === 0}
           className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          {cleaning ? (
-            <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              Cleaning...
-            </>
-          ) : (
-            <>
-              <span>🗑️</span>
-              Clean All Banned Blogs
-            </>
-          )}
+          {cleaning ? "Cleaning..." : "🗑️ Clean All Banned Blogs"}
         </button>
       </div>
 
@@ -215,54 +205,17 @@ const CleanBlogsPage = () => {
       )}
 
       {/* Confirmation modal */}
-      {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-3 backdrop-blur-sm sm:p-5">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="clean-modal-title"
-            className="my-auto w-full max-w-md min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:p-6"
-          >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-100 text-xl dark:bg-red-500/15 sm:h-12 sm:w-12 sm:text-2xl">
-              🗑️
-            </div>
-
-            <h2
-              id="clean-modal-title"
-              className="mt-4 text-lg font-bold text-gray-900 dark:text-white sm:text-xl"
-            >
-              Clean all banned blogs?
-            </h2>
-
-            <p className="mt-2 break-words text-sm leading-6 text-gray-600 dark:text-gray-400">
-              You are about to permanently delete{" "}
-              <strong className="text-red-600 dark:text-red-400">
-                {count.toLocaleString()} banned blog(s)
-              </strong>{" "}
-              and their Cloudinary thumbnails where possible. This cannot be
-              undone.
-            </p>
-
-            <div className="mt-6 grid grid-cols-1 gap-2 sm:flex sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setShowConfirm(false)}
-                className="w-full rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 sm:w-auto sm:py-2.5"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClean}
-                className="w-full rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700 sm:w-auto sm:py-2.5"
-              >
-                Yes, delete permanently
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        show={showConfirm}
+        title="Clean All Banned Blogs?"
+        message={`You are about to permanently delete ${count.toLocaleString()} banned blog(s) and their Cloudinary thumbnails where possible. This action cannot be undone.`}
+        loading={cleaning}
+        confirmText="Yes, Delete Permanently"
+        loadingText="Cleaning..."
+        confirmVariant="red"
+        onClose={() => setShowConfirm(false)}
+        onConfirm={handleClean}
+      />
     </div>
   );
 };
