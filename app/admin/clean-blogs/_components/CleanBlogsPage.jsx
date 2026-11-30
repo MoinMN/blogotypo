@@ -5,7 +5,7 @@ import {
   cleanBannedBlogs,
   getBannedBlogsCount,
 } from "@actions/admin/blog/cleanBannedBlogs";
-import ConfirmModal from "@/components/admin/ConfirmModal";
+import ConfirmModal from "@app/admin/_components/ConfirmModal";
 
 const CleanBlogsPage = () => {
   const [count, setCount] = useState(0);
