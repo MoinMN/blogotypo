@@ -10,6 +10,7 @@ import TopAuthors from "./TopAuthors";
 import BreakdownCard from "./BreakdownCard";
 import { getDashboardStats } from "@actions/admin/stats/getDashboardStat";
 import { getDashboardAnalytics } from "@actions/admin/stats/getDashboardAnalytics";
+import ModerationStatsCard from "./ModerationStatsCard";
 
 const EMPTY_INSIGHTS = {
   growth: 0,
@@ -24,6 +25,7 @@ const EMPTY_ANALYTICS = {
   topAuthors: [],
   categories: [],
   roles: [],
+  moderationStats: {},
 };
 
 const AdminDashboardPage = () => {
@@ -197,6 +199,13 @@ const AdminDashboardPage = () => {
           subtitle="How accounts are split across roles"
           items={analytics.roles}
           bar="bg-emerald-500"
+        />
+      </div>
+
+      {/* Row 4: moderation statistics */}
+      <div className="grid grid-cols-1 gap-3 md:gap-5">
+        <ModerationStatsCard
+          stats={analytics.moderationStats}
         />
       </div>
     </div>

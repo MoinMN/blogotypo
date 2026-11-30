@@ -1,5 +1,5 @@
 import { createMetadata } from "@lib/metadataClient";
-import AdminBlogsPage from "./AdminBlogsPage";
+import AdminBlogsPage from "./_components/AdminBlogsPage";
 
 export const metadata = createMetadata({
   title: "Admin Blog Management - Blogotypo",

@@ -9,31 +9,35 @@ import { useUI } from "@context/UIContext";
 import { exportBlogsToExcel, exportBlogsToPDF } from "@utils/exportdata";
 import { getBlogs } from "@actions/admin/blog/getBlogs";
 import { getBlogsForExport } from "@actions/admin/blog/getBlogsForExport";
-import useListFilters from "./_hooks/useListFilters";
-import usePagedList from "./_hooks/usePagedList";
-import useBlogCategories from "./_hooks/useBlogCategories";
+import useListFilters from "../_hooks/useListFilters";
+import usePagedList from "../_hooks/usePagedList";
+import useBlogModerationFilters from "../_hooks/useBlogModerationFilters";
 import useDebounce from "@hooks/useDebounce";
-import useListSelection from "./_hooks/useListSelection";
-import useBlogActions from "./_hooks/useBlogActions";
-import BlogsHeader from "./_components/BlogsHeader";
-import BlogsFilters from "./_components/BlogsFilters";
-import BlogsTable from "./_components/BlogsTable";
-import { BLOG_DEFAULTS } from "./contants";
+import useListSelection from "../_hooks/useListSelection";
+import useBlogActions from "../_hooks/useBlogActions";
+import BlogsHeader from "./BlogsHeader";
+import BlogsFilters from "./BlogsFilters";
+import BlogsTable from "./BlogsTable";
+import { BLOG_DEFAULTS } from "../contants";
 
 const AdminBlogsPage = () => {
   const { showAlert } = useUI();
 
-  // URL <-> filters, and the server-paginated data
+  // URL <-> filters (what the UI and the URL use)
   const { filters, updateFilters, resetFilters } = useListFilters(BLOG_DEFAULTS);
+
+  // What the server gets: blogBanned -> isBanned (true/false),
+  // moderation -> moderationStatus
+  const queryFilters = useBlogModerationFilters(filters);
+
+  // server-paginated data (ONE call, with the converted filters)
   const {
     items: blogs,
     total,
     loading,
     initialLoad,
     refetch,
-  } = usePagedList(getBlogs, filters, "blogs");
-
-  const categories = useBlogCategories();
+  } = usePagedList(getBlogs, queryFilters, "blogs");
 
   // debounced search: type freely, the URL (and fetch) updates after 400ms
   const [search, setSearch] = useState(filters.text);
@@ -70,7 +74,7 @@ const AdminBlogsPage = () => {
     setExporting(true);
 
     try {
-      const result = await getBlogsForExport(filters);
+      const result = await getBlogsForExport(queryFilters);
 
       if (!result.success) {
         showAlert(result.msg || "Failed to export blogs!", "danger");
@@ -99,6 +103,7 @@ const AdminBlogsPage = () => {
   return (
     <div className="space-y-3">
       <BlogsHeader
+        total={total}
         exporting={exporting}
         onExport={handleExport}
         isSelectionMode={selection.isSelectionMode}
@@ -112,7 +117,6 @@ const AdminBlogsPage = () => {
         search={search}
         onSearchChange={setSearch}
         filters={filters}
-        categories={categories}
         onChange={updateFilters}
         onReset={handleClearFilters}
         loading={loading && !initialLoad}

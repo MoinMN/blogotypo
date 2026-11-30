@@ -3,8 +3,9 @@
 import User from "@models/user";
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
-import { getServerSession } from "next-auth";
 import moment from "moment";
+import { verifyAdmin } from "../verifyAdmin";
+import ModerationStats from "@models/moderationstat";
 
 // Timezone used to bucket days/months. Change if your admins are elsewhere.
 const TZ = "Asia/Kolkata";
@@ -20,18 +21,8 @@ export async function getDashboardAnalytics() {
   try {
     await connectMongoDB();
 
-    const session = await getServerSession();
-    if (!session?.user?.email) {
-      return { success: false, msg: "Please login first!" };
-    }
-
-    const requestedUser = await User.findOne({
-      email: session.user.email,
-    }).select("role");
-
-    if (!requestedUser || requestedUser.role !== "admin") {
-      return { success: false, msg: "Unauthorized Access!" };
-    }
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
     const sixMonthsAgo = moment().subtract(5, "months").startOf("month");
     const sevenDaysAgo = moment().subtract(6, "days").startOf("day");
@@ -55,13 +46,13 @@ export async function getDashboardAnalytics() {
       topAuthorRows,
       categoryRows,
       roleRows,
+      moderationStats,
     ] = await Promise.all([
       bucket(User, "createdAt", "%Y-%m", sixMonthsAgo),
       bucket(Blog, "date", "%Y-%m", sixMonthsAgo),
       bucket(User, "createdAt", "%Y-%m-%d", sevenDaysAgo),
       bucket(Blog, "date", "%Y-%m-%d", sevenDaysAgo),
 
-      // Top 5 authors by number of blogs
       Blog.aggregate([
         { $match: { author: { $ne: null } } },
         { $group: { _id: "$author", count: { $sum: 1 } } },
@@ -69,7 +60,6 @@ export async function getDashboardAnalytics() {
         { $limit: 5 },
       ]),
 
-      // Top 6 categories
       Blog.aggregate([
         { $match: { category: { $nin: [null, ""] } } },
         { $group: { _id: "$category", count: { $sum: 1 } } },
@@ -77,11 +67,12 @@ export async function getDashboardAnalytics() {
         { $limit: 6 },
       ]),
 
-      // Users by role
       User.aggregate([
         { $group: { _id: "$role", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
+
+      ModerationStats.findOne().lean()
     ]);
 
     // ---- 6 month trend (zero-filled) ----
@@ -146,6 +137,16 @@ export async function getDashboardAnalytics() {
           label: r._id ? String(r._id) : "unassigned",
           value: r.count,
         })),
+        moderationStats: {
+          totalSpamDetected: moderationStats?.totalSpamDetected || 0,
+          totalBlogsBanned: moderationStats?.totalBlogsBanned || 0,
+          totalBlogsDeleted: moderationStats?.totalBlogsDeleted || 0,
+          totalUsersBanned: moderationStats?.totalUsersBanned || 0,
+          totalBlogsSentForReview: moderationStats?.totalBlogsSentForReview || 0,
+          totalBlogsPublishedAfterReview:
+            moderationStats?.totalBlogsPublishedAfterReview || 0,
+          totalBlogsCleared: moderationStats?.totalBlogsCleared || 0,
+        },
       },
     };
   } catch (error) {

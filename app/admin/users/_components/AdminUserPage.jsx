@@ -17,7 +17,7 @@ import { getUsersForExport } from "@actions/admin/user/getUsersForExport";
 import UsersHeader from "./UsersHeader";
 import UsersFilters from "./UsersFilters";
 import UsersTable from "./UsersTable";
-import BanReasonModal from "./BanReasonModal";
+import ConfirmReasonModal from "@app/admin/_components/ConfirmReasonModal";
 
 
 const AdminUserPage = () => {
@@ -147,11 +147,17 @@ const AdminUserPage = () => {
         </div>
       )}
 
-      <BanReasonModal
+      <ConfirmReasonModal
         show={bulk.banModal.show}
+        title="Ban Users"
         count={selection.selected.length}
+        label="Ban reason"
+        placeholder="e.g. Spam, abusive content, fake account..."
         reason={bulk.banModal.reason}
         loading={bulk.banModal.loading}
+        confirmText="Ban Users"
+        loadingText="Banning..."
+        confirmVariant="rose"
         onChange={bulk.setBanReason}
         onClose={bulk.closeBanModal}
         onConfirm={bulk.handleConfirmBan}

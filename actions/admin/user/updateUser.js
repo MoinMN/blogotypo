@@ -3,33 +3,14 @@
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
-import { getServerSession } from "next-auth";
+import { verifyAdmin } from "../verifyAdmin";
 
 export async function updateUser({ id, top_creator }) {
   try {
     await connectMongoDB();
 
-    // Verify session
-    const session = await getServerSession();
-
-    if (!session?.user?.email) {
-      return {
-        success: false,
-        msg: "Unauthorized Access!",
-      };
-    }
-
-    // Verify admin role
-    const requestedUser = await User.findOne({
-      email: session.user.email,
-    }).select("role");
-
-    if (requestedUser?.role !== "admin") {
-      return {
-        success: false,
-        msg: "Unauthorized Access!",
-      };
-    }
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
     // Validate payload
     if (

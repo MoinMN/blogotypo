@@ -3,28 +3,15 @@
 import User from "@models/user";
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
-import { getServerSession } from "next-auth";
 import moment from "moment";
+import { verifyAdmin } from "../verifyAdmin";
 
 export async function getDashboardStats() {
   try {
     await connectMongoDB();
 
-    // Verify session
-    const session = await getServerSession();
-
-    if (!session?.user?.email) {
-      return { success: false, msg: "Please login first!" };
-    }
-
-    // Verify admin role
-    const requestedUser = await User.findOne({
-      email: session.user.email,
-    }).select("role");
-
-    if (!requestedUser || requestedUser.role !== "admin") {
-      return { success: false, msg: "Unauthorized Access!" };
-    }
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
     // Date ranges
     const today = moment().startOf("day");
@@ -54,18 +41,38 @@ export async function getDashboardStats() {
     const [users, blogs, activeAuthorsResult] = await Promise.all([
       Promise.all([
         ...rangeCounts(User, "createdAt"),
-        User.countDocuments(), // 6 total
-        User.countDocuments({ isBanned: true }), // 7 banned
+        User.countDocuments(), // Total users
+        User.countDocuments({ isBanned: true }), // Banned users
       ]),
+
       Promise.all([
         ...rangeCounts(Blog, "date"),
-        Blog.countDocuments(), // 6 total
-        Blog.countDocuments({ creatorBanned: true }), // 7 banned
+        Blog.countDocuments(), // Total blogs
+        Blog.countDocuments({
+          moderationStatus: "banned",
+          isBanned: true,
+        }), // Banned blogs
+        Blog.countDocuments({
+          moderationStatus: "reviewing",
+        }), // Blogs awaiting review
+        Blog.countDocuments({
+          moderationStatus: "published",
+          isBanned: { $ne: true },
+          creatorBanned: { $ne: true },
+        }), // Published blogs
       ]),
+
       // Unique authors who published in the last 30 days
       Blog.aggregate([
-        { $match: { date: { $gte: last30Days.toDate() } } },
-        { $group: { _id: "$author" } },
+        {
+          $match: {
+            date: { $gte: last30Days.toDate() },
+            moderationStatus: "published",
+            isBanned: { $ne: true },
+            creatorBanned: { $ne: true },
+          },
+        },
+        { $group: { _id: "$creator" } },
         { $count: "count" },
       ]),
     ]);

@@ -10,6 +10,8 @@ const Sidebar = ({ setSidebarAsPerDevice }) => {
     { name: "Home", icon: "fa-solid fa-house", path: "/admin/dashboard" },
     { name: "Users", icon: "fa-solid fa-users", path: "/admin/users" },
     { name: "Blogs", icon: "fa-solid fa-blog", path: "/admin/blogs" },
+    { name: "Review Blogs", icon: "fa-solid fa-blog", path: "/admin/review-blogs" },
+    { name: "Clean Blogs", icon: "fa-solid fa-blog", path: "/admin/clean-blogs" },
     { name: "Contact", icon: "fa-solid fa-address-card", path: "/admin/contacts" },
   ];
 

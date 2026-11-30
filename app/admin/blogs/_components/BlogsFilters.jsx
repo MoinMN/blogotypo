@@ -1,24 +1,28 @@
 "use client";
 
 import FilterSelect from "@components/FilterSelect";
-import { BANNED_OPTIONS, PAGE_LIMITS, SORT_OPTIONS } from "../contants";
+import {
+  BANNED_OPTIONS,
+  BLOG_BANNED_OPTIONS,
+  MODERATION_OPTIONS,
+  PAGE_LIMITS,
+  SORT_OPTIONS,
+} from "../contants";
 
 const BlogsFilters = ({
   search,
   onSearchChange,
   filters,
-  categories,
   onChange,
   onReset,
   loading,
 }) => {
   const hasActiveFilters =
-    search.trim() || filters.banned !== "all" || filters.category !== "all";
-
-  const categoryOptions = [
-    { value: "all", label: "All categories" },
-    ...categories.map((c) => ({ value: c, label: c })),
-  ];
+    search.trim() ||
+    filters.banned !== "all" ||
+    filters.blogBanned !== "all" ||
+    filters.moderation !== "all" ||
+    filters.category !== "all";
 
   return (
     <div className="flex flex-col gap-2 lg:flex-row">
@@ -45,18 +49,28 @@ const BlogsFilters = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <FilterSelect
-          label="Category"
-          value={filters.category}
-          onChange={(category) => onChange({ category })}
-          options={categoryOptions}
-        />
-
+        {/* creator (account) banned */}
         <FilterSelect
           label="Creator status"
           value={filters.banned}
           onChange={(banned) => onChange({ banned })}
           options={BANNED_OPTIONS}
+        />
+
+        {/* this blog banned (isBanned) */}
+        <FilterSelect
+          label="Blog status"
+          value={filters.blogBanned}
+          onChange={(blogBanned) => onChange({ blogBanned })}
+          options={BLOG_BANNED_OPTIONS}
+        />
+
+        {/* published | reviewing | banned */}
+        <FilterSelect
+          label="Moderation"
+          value={filters.moderation}
+          onChange={(moderation) => onChange({ moderation })}
+          options={MODERATION_OPTIONS}
         />
 
         <FilterSelect

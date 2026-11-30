@@ -1,58 +1,26 @@
 "use server";
 
 import { after } from "next/server";
-import Blog from "@models/blog";
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
-import { getServerSession } from "next-auth";
 import { sendMail } from "@lib/mail/sendMail";
 import unbannedTemplate from "@utils/templates/unbannedUserTemplate";
-import bannedTemplate from "@utils/templates/bannedUserTemplate";
-
-// shared: verify the caller is an admin
-async function getAdminUser() {
-  const session = await getServerSession();
-
-  if (!session?.user?.email) return null;
-
-  const adminUser = await User.findOne({
-    email: session.user.email,
-  }).select("_id role");
-
-  return adminUser?.role === "admin" ? adminUser : null;
-}
-
-// shared: send one mail to each user AFTER the response is sent.
-// One by one so a big bulk action doesn't flood the mail server, and one
-// failed mail never stops the others.
-function sendMailsAfterResponse(recipients, subject, template) {
-  if (!recipients.length) return;
-
-  after(async () => {
-    for (const { email, name } of recipients) {
-      try {
-        await sendMail({
-          to: email,
-          subject,
-          html: template(name),
-        });
-      } catch (mailError) {
-        console.error(`Mail "${subject}" failed for ${email}:`, mailError);
-      }
-    }
-  });
-}
+import { verifyAdmin } from "../verifyAdmin";
+import { banUser } from "./banUser";
 
 // BULK BAN USERS
 export async function bulkBan(ids, reason = "") {
   try {
     await connectMongoDB();
 
-    const adminUser = await getAdminUser();
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
-    if (!adminUser) {
-      return { success: false, msg: "Unauthorized Access!" };
+    const adminUser = auth.user;
+
+    if (!adminUser?._id) {
+      return { success: false, msg: "Unable to identify admin!" };
     }
 
     if (!Array.isArray(ids) || ids.length === 0) {
@@ -80,7 +48,7 @@ export async function bulkBan(ids, reason = "") {
       return { success: false, msg: "No valid user IDs!" };
     }
 
-    // cannot ban admins or yourself
+    // Cannot ban admins or yourself.
     const users = await User.find({
       _id: { $in: validIds, $ne: adminUser._id },
       role: { $ne: "admin" },
@@ -92,51 +60,46 @@ export async function bulkBan(ids, reason = "") {
       return { success: false, msg: "No eligible users to ban!" };
     }
 
-    const userIds = users.map((user) => user._id);
-
-    // only users who are not banned yet get the email
+    // Notify only users who are not already banned.
     const toNotify = users
       .filter((user) => user.isBanned !== true && user.email)
       .map((user) => ({ email: user.email, name: user.name }));
 
-    const userResult = await User.updateMany(
-      { _id: { $in: userIds } },
-      {
-        $set: {
-          isBanned: true,
-          bannedAt: new Date(),
-          banReason: trimmedReason,
-          bannedBy: adminUser._id,
-        },
-      },
-      { strict: false }
+    // Use the shared ban helper for every user.
+    const results = await Promise.all(
+      users.map((user) =>
+        banUser(user._id.toString(), trimmedReason, adminUser._id.toString())
+      )
     );
 
-    // hide all blogs by these users
-    const blogResult = await Blog.updateMany(
-      { creator: { $in: userIds } },
-      { $set: { creatorBanned: true } },
-      { strict: false }
-    );
+    const failed = results.filter((result) => !result.success);
 
-    // email after the response is sent (admin doesn't wait)
-    sendMailsAfterResponse(
-      toNotify,
-      "Your Blogotypo Account Has Been Banned",
-      bannedTemplate
+    if (failed.length) {
+      return {
+        success: false,
+        msg: "Some users could not be banned!",
+      };
+    }
+
+    const bannedCount = results.filter(
+      (result) => result.newlyBanned
+    ).length;
+
+    const restrictedBlogCount = results.reduce(
+      (total, result) => total + (result.restrictedBlogCount || 0),
+      0
     );
 
     return {
       success: true,
       msg: "Users banned successfully!",
-      bannedCount: userResult.modifiedCount,
-      restrictedBlogCount: blogResult.modifiedCount,
+      bannedCount,
+      restrictedBlogCount,
       skippedCount: validIds.length - users.length,
       invalidCount: ids.length - validIds.length,
     };
   } catch (error) {
     console.error("Error in bulk ban users:", error);
-
     return { success: false, msg: "Internal Server Error!" };
   }
 }
@@ -146,10 +109,13 @@ export async function bulkUnban(ids) {
   try {
     await connectMongoDB();
 
-    const adminUser = await getAdminUser();
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
-    if (!adminUser) {
-      return { success: false, msg: "Unauthorized Access!" };
+    const adminUser = auth.user;
+
+    if (!adminUser?._id) {
+      return { success: false, msg: "Unable to identify admin!" };
     }
 
     if (!Array.isArray(ids) || ids.length === 0) {
@@ -177,7 +143,6 @@ export async function bulkUnban(ids) {
 
     const userIds = users.map((user) => user._id);
 
-    // only users who really were banned get the "restored" email
     const toNotify = users
       .filter((user) => user.isBanned === true && user.email)
       .map((user) => ({ email: user.email, name: user.name }));
@@ -195,14 +160,14 @@ export async function bulkUnban(ids) {
       { strict: false }
     );
 
-    // make their blogs visible again
+    const Blog = (await import("@models/blog")).default;
+
     const blogResult = await Blog.updateMany(
       { creator: { $in: userIds } },
       { $set: { creatorBanned: false } },
       { strict: false }
     );
 
-    // email after the response is sent (admin doesn't wait)
     sendMailsAfterResponse(
       toNotify,
       "Your Blogotypo Account Has Been Restored",
@@ -219,7 +184,6 @@ export async function bulkUnban(ids) {
     };
   } catch (error) {
     console.error("Error in bulk unban users:", error);
-
     return { success: false, msg: "Internal Server Error!" };
   }
 }

@@ -32,7 +32,7 @@ const UserRow = ({ user, serial, isSelectionMode, isSelected, onSelect }) => (
         width={52}
         height={52}
         alt="User"
-        className="rounded-xl object-cover border border-gray-200 dark:border-gray-100/[0.08]"
+        className="w-[52px] h-[52px] min-w-[52px] min-h-[52px] shrink-0 rounded-xl object-cover border border-gray-200 dark:border-gray-100/[0.08]"
       />
     </td>
 

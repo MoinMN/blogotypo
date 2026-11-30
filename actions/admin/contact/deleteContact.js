@@ -1,36 +1,16 @@
 "use server";
 
 import Contact from "@models/contact";
-import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
-import { getServerSession } from "next-auth";
+import { verifyAdmin } from "../verifyAdmin";
 
 export async function deleteContact(contactId) {
   try {
     await connectMongoDB();
 
-    // Verify session
-    const session = await getServerSession();
-
-    if (!session?.user?.email) {
-      return {
-        success: false,
-        msg: "Please login first!",
-      };
-    }
-
-    // Verify admin role
-    const requestedUser = await User.findOne({
-      email: session.user.email,
-    }).select("role");
-
-    if (!requestedUser || requestedUser.role !== "admin") {
-      return {
-        success: false,
-        msg: "Unauthorized Access!",
-      };
-    }
+    const auth = await verifyAdmin();
+    if (!auth.success) return auth;
 
     // Validate contact ID
     if (!contactId || !mongoose.isValidObjectId(contactId)) {

@@ -1,3 +1,4 @@
+
 "use client";
 
 import Image from "next/image";
@@ -21,7 +22,8 @@ const BlogRow = ({
       hover:!bg-gray-200 dark:hover:!bg-gray-100/[0.04] transition-all
     "
   >
-    <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">
+    {/* Serial */}
+    <td className="px-3 py-2 text-center min-w-[60px] whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
       {isSelectionMode ? (
         <Form.Check
           type="checkbox"
@@ -33,45 +35,49 @@ const BlogRow = ({
       )}
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
+    {/* Thumbnail */}
+    <td className="px-3 py-2 min-w-[100px] whitespace-nowrap !bg-transparent">
       <Image
         src={blog?.thumbnail_image}
         width={56}
         height={56}
         alt="Thumbnail"
-        className="rounded-xl object-cover border border-gray-200 dark:border-gray-100/[0.08]"
+        className="w-14 h-14 min-w-14 min-h-14 shrink-0 rounded-xl object-cover border border-gray-200 dark:border-gray-100/[0.08]"
       />
     </td>
 
-    <td className="px-3 py-2 min-w-[220px] !bg-transparent">
+    {/* Title */}
+    <td className="px-3 py-2 min-w-[200px] max-w-[300px] whitespace-normal !bg-transparent">
       <Link
         href={`/admin/blog/${blog?.slug}`}
-        className="no-underline text-gray-800 dark:text-gray-100 hover:text-indigo-600 dark:hover:text-indigo-300 transition-all font-medium"
+        className="break-words no-underline text-gray-800 dark:text-gray-100 hover:text-indigo-600 dark:hover:text-indigo-300 transition-all font-medium"
       >
         {blog?.title}
       </Link>
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
+    {/* Creator */}
+    <td className="px-3 py-2 min-w-[140px] max-w-[220px] whitespace-normal !bg-transparent">
       <div className="space-y-1">
-        <div className="font-medium !text-gray-800 dark:!text-gray-100">
+        <div className="font-medium break-words !text-gray-800 dark:!text-gray-100">
           {blog?.creator?.name}
         </div>
         <Link
           href={`mailto:${blog?.creator?.email}`}
-          className="no-underline text-xs text-indigo-600 dark:text-indigo-300"
+          className="break-all no-underline text-xs text-indigo-600 dark:text-indigo-300"
         >
           {blog?.creator?.email}
         </Link>
       </div>
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
+    {/* Categories */}
+    <td className="px-3 py-2 min-w-[150px] max-w-[250px] whitespace-normal !bg-transparent">
       <div className="flex flex-wrap gap-1">
         {blog?.categories?.map((cate, i) => (
           <span
             key={i}
-            className="px-2 py-1 rounded-lg bg-gray-200 dark:bg-gray-100/[0.06] text-[11px] text-gray-700 dark:text-gray-200"
+            className="max-w-full break-words whitespace-normal px-2 py-1 rounded-lg bg-gray-200 dark:bg-gray-100/[0.06] text-[11px] text-gray-700 dark:text-gray-200"
           >
             {cate}
           </span>
@@ -79,39 +85,40 @@ const BlogRow = ({
       </div>
     </td>
 
-    <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">
+    {/* Views */}
+    <td className="px-3 py-2 text-center min-w-[80px] whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
       {blog?.viewsCount ?? 0}
     </td>
 
-    <td className="px-3 py-2 text-center !bg-transparent !text-gray-700 dark:!text-gray-300">
+    {/* Reviews */}
+    <td className="px-3 py-2 text-center min-w-[80px] whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
       {blog?.reviewsCount ?? 0}
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
+    {/* Creator Ban Status */}
+    <td className="px-3 py-2 min-w-[100px] whitespace-nowrap !bg-transparent">
       <CreatorBanBadge blog={blog} />
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
-      {blog?.isBanned ?
-        <span
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 cursor-pointer`}
-        >
+    {/* Blog Ban Status */}
+    <td className="px-3 py-2 min-w-[90px] whitespace-nowrap !bg-transparent">
+      {blog?.isBanned ? (
+        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 cursor-pointer">
           Banned
         </span>
-        :
-        <span
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400`}
-        >
+      ) : (
+        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
           Active
         </span>
-      }
+      )}
     </td>
 
-    <td className="px-3 py-2 whitespace-nowrap !bg-transparent">
+    {/* Moderation */}
+    <td className="px-3 py-2 min-w-[120px] whitespace-nowrap !bg-transparent">
       <span
         title={`Moderation Status: ${blog?.moderationStatus}`}
         className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium cursor-help
-      ${blog?.moderationStatus === "published"
+          ${blog?.moderationStatus === "published"
             ? "bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
             : blog?.moderationStatus === "reviewing"
               ? "bg-blue-100 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"
@@ -127,11 +134,13 @@ const BlogRow = ({
       </span>
     </td>
 
-    <td className="px-3 py-2 whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
+    {/* Published Date */}
+    <td className="px-3 py-2 min-w-[120px] whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
       {formatDateForAdmin(blog?.date)}
     </td>
 
-    <td className="px-3 py-2 !bg-transparent">
+    {/* Action */}
+    <td className="px-3 py-2 min-w-[100px] whitespace-nowrap !bg-transparent">
       <div className="flex justify-center">
         <button
           onClick={() => onDelete(blog._id)}

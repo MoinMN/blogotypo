@@ -12,15 +12,23 @@ const BlogsHeader = ({
   onExport,
   isSelectionMode,
   selectedCount,
+  total,
   onStartSelection,
   onCancelSelection,
   onBulkDelete,
 }) => (
   <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
     <div>
-      <h3 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-gray-100 montserrat_alternates_font">
-        Blogs
-      </h3>
+      <div className="flex items-center gap-3">
+        <h3 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-gray-100 montserrat_alternates_font">
+          Blogs
+        </h3>
+
+        <span className="px-3 py-1 rounded-full text-sm font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+          {total}
+        </span>
+      </div>
+
       <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
         Manage blogs, exports and bulk actions
       </p>
