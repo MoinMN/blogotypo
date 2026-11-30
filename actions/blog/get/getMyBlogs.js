@@ -60,8 +60,33 @@ export async function getMyBlogs({ page = 1, limit = 10 } = {}) {
           date: 1,
           slug: 1,
           creator: 1,
-          creatorBanned: 1,
-          isBanned: { $eq: ["$creatorBanned", true] },
+          // Moderation fields
+          moderationStatus: {
+            $ifNull: ["$moderationStatus", "published"],
+          },
+
+          spamScore: {
+            $ifNull: ["$spamScore", 0],
+          },
+
+          spamReasons: {
+            $ifNull: ["$spamReasons", []],
+          },
+
+          banReason: 1,
+          spamDetectedAt: 1,
+
+          creatorBanned: {
+            $eq: ["$creatorBanned", true],
+          },
+
+          // Individual blog ban OR creator account ban
+          isBanned: {
+            $or: [
+              { $eq: ["$isBanned", true] },
+              { $eq: ["$creatorBanned", true] },
+            ],
+          },
         },
       },
       { $sort: { date: -1, _id: -1 } },

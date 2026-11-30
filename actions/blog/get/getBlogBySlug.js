@@ -1,9 +1,11 @@
+
 "use server";
 
 import Blog from "@models/blog";
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
 import { getServerSession } from "next-auth";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getBlogBySlug(slug) {
   try {
@@ -16,12 +18,25 @@ export async function getBlogBySlug(slug) {
       };
     }
 
-    const blog = await Blog.findOne({ slug, creatorBanned: { $ne: true } })
+    const session = await getServerSession();
+
+    let isAdmin = false;
+
+    if (session?.user?.email) {
+      const user = await User.findOne({
+        email: session.user.email,
+      }).select("_id role");
+
+      isAdmin = user?.role === "admin";
+    }
+
+    const query = isAdmin
+      ? { slug }
+      : { slug, ...PUBLIC_FILTER };
+
+    const blog = await Blog.findOne(query)
       .populate("creator", "_id name image")
-      .populate(
-        "reviews.user",
-        "_id name image top_creator"
-      );
+      .populate("reviews.user", "_id name image top_creator");
 
     if (!blog) {
       return {
@@ -31,8 +46,6 @@ export async function getBlogBySlug(slug) {
     }
 
     // Track logged-in user's blog view
-    const session = await getServerSession();
-
     if (session?.user?.email) {
       const user = await User.findOne({
         email: session.user.email,
@@ -56,9 +69,17 @@ export async function getBlogBySlug(slug) {
       );
     }
 
+    // Spam internals are never sent to the client
+    const data = JSON.parse(JSON.stringify(blog));
+
+    delete data.spamScore;
+    delete data.spamReasons;
+    delete data.spamDetectedAt;
+    delete data.spamStrikeApplied;
+
     return {
       success: true,
-      data: JSON.parse(JSON.stringify(blog)),
+      data,
     };
   } catch (error) {
     console.error("Error fetching blog:", error);

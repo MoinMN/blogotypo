@@ -3,6 +3,7 @@
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getRelatedBlogs({ blogId, blogLimit = 3 } = {}) {
   try {
@@ -59,7 +60,7 @@ export async function getRelatedBlogs({ blogId, blogLimit = 3 } = {}) {
     const relatedBlogs = await Blog.find({
       categories: { $in: blog.categories },
       _id: { $ne: blog._id },
-      creatorBanned: { $ne: true },
+      ...PUBLIC_FILTER
     })
       .select("_id title thumbnail_image date slug")
       .sort({ date: -1 })

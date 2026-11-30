@@ -73,7 +73,7 @@ const DashboardPage = () => {
                       <div className="relative w-full h-[220px] sm:h-[300px] md:h-[400px] lg:h-[480px] overflow-hidden rounded-2xl group">
 
                         <Image
-                          src={trend.thumbnail_image}
+                          src={trend?.thumbnail_image}
                           fill
                           className="object-cover transition-transform duration-700 group-hover:scale-105"
                           alt={trend.title}

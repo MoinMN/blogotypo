@@ -7,6 +7,13 @@ import connectMongoDB from "@utils/database";
 const MAX_LIMIT = 50;
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
 
+// Public blogs only: published, blog not banned, creator not banned.
+const PUBLIC_FILTER = {
+  moderationStatus: "published",
+  isBanned: { $ne: true },
+  creatorBanned: { $ne: true },
+};
+
 // Heavy fields not sent to the client. viewsCount / reviewsCount / avgRating
 // are returned instead. Edit this if BlogCard needs any of them.
 const EXCLUDE_FIELDS = { reviews: 0, viewedBy: 0 };
@@ -104,7 +111,7 @@ export async function getBlogByCategory({
 
     const match = {
       categories: { $regex: `^${pattern}$`, $options: "i" },
-      creatorBanned: { $ne: true },
+      ...PUBLIC_FILTER,
     };
 
     const dateStart = getDateStart(date);

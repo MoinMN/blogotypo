@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import Nav from "@components/Nav";
 import Footer from "@components/Footer";
 import Sidebar from "./_components/Sidebar";
-import useIsTWA from "@lib/useIsTWA";
+import useIsTWA from "@hooks/useIsTWA";
 
 const AdminLayout = ({ children }) => {
   const pathname = usePathname();

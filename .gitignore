@@ -10,6 +10,9 @@
 !.yarn/releases
 !.yarn/versions
 
+#admin api
+/app/api/admin/*
+
 # testing
 /coverage
 

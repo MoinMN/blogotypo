@@ -3,6 +3,7 @@
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getTopRatedBlogs({
   blogId = null,
@@ -21,7 +22,7 @@ export async function getTopRatedBlogs({
 
     const safeLimit = Math.min(limit, 50);
 
-    const matchStage = { creatorBanned: { $ne: true } };
+    const matchStage = { ...PUBLIC_FILTER };
 
     if (blogId) {
       if (!mongoose.isValidObjectId(blogId)) {

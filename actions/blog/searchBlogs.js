@@ -3,6 +3,7 @@
 import Blog from "@models/blog";
 import User from "@models/user";
 import connectMongoDB from "@utils/database";
+import PUBLIC_FILTER from "./publicBlogFilter";
 
 const MAX_LIMIT = 50;
 const MAX_CATEGORIES = 20;
@@ -19,8 +20,15 @@ const RANDOM_SEED_WINDOW = 60 * 60 * 1000; // 1 hour
 const ALLOWED_FROM = ["all", "title", "content", "category", "author"];
 
 // Heavy fields not sent to the client. viewsCount / reviewsCount / avgRating
-// are returned instead.
-const EXCLUDE_FIELDS = { reviews: 0, viewedBy: 0 };
+// are returned instead. Spam internals are never sent either.
+const EXCLUDE_FIELDS = {
+  reviews: 0,
+  viewedBy: 0,
+  spamScore: 0,
+  spamReasons: 0,
+  spamDetectedAt: 0,
+  spamStrikeApplied: 0,
+};
 
 // `content` is replaced by a short plain-text excerpt (see withExcerpt)
 const EXCERPT_LENGTH = 300;
@@ -140,7 +148,8 @@ const seededShuffle = (arr, seed) => {
 
 /**
  * Paginated blog search. Every option is optional, so searchBlogs({})
- * returns random blogs (page 1, 50 per page) — what the search page loads with.
+ * returns the newest blogs (page 1) — that is what the search page loads with.
+ * Only PUBLIC blogs are ever returned (see PUBLIC_FILTER).
  *
  * text        free text
  * from        all | title | content | category | author   (where `text` searches)
@@ -151,9 +160,9 @@ const seededShuffle = (arr, seed) => {
  * page, limit
  * seed        optional; keeps the random order stable between pages
  *
- * RANDOM (browse) MODE: when there is no text, no categories, date = all,
- * rating = 0 and sort is "random" (or the default "date-desc"), blogs are
- * returned in a random order, RANDOM_PAGE_SIZE (50) per page.
+ * RANDOM (browse) MODE: only when RANDOM_BROWSE is true. Then, with no text,
+ * no categories, date = all, rating = 0 and sort "random" (or the default
+ * "date-desc"), blogs are returned in a random order, 50 per page.
  */
 export async function searchBlogs({
   text = "",
@@ -176,7 +185,7 @@ export async function searchBlogs({
     const safePage = Math.max(1, parseInt(page, 10) || 1);
     const minRating = Math.min(5, Math.max(0, Number(rating) || 0));
 
-    const match = { creatorBanned: { $ne: true } };
+    const match = { ...PUBLIC_FILTER };
 
     const dateStart = getDateStart(date);
     if (dateStart) match.date = { $gte: dateStart };
@@ -299,12 +308,12 @@ export async function searchBlogs({
       // 2. Total count (separate query, no $facet)
       const countPromise = hasStatsFilter
         ? runAggregate([
-            { $match: match },
-            STATS_STAGE,
-            { $match: afterStats },
-            { $project: { _id: 1 } },
-            { $count: "count" },
-          ]).then((r) => r?.[0]?.count || 0)
+          { $match: match },
+          STATS_STAGE,
+          { $match: afterStats },
+          { $project: { _id: 1 } },
+          { $count: "count" },
+        ]).then((r) => r?.[0]?.count || 0)
         : Blog.countDocuments(match);
 
       const [idRows, count] = await Promise.all([runAggregate(idPipeline), countPromise]);
@@ -353,7 +362,7 @@ export async function searchBlogs({
       totalPages,
       page: safePage,
       seed: usedSeed,
-        limit: safeLimit,
+      limit: safeLimit,
       msg: total === 0 ? "No Blog Found!" : "",
     };
   } catch (error) {

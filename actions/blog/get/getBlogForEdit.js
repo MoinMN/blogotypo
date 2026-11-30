@@ -6,6 +6,9 @@ import connectMongoDB from "@utils/database";
 import { getServerSession } from "next-auth";
 import { isValidObjectId } from "mongoose";
 
+// Spam internals are never sent to the client
+const SPAM_FIELDS = ["spamScore", "spamReasons", "spamDetectedAt", "spamStrikeApplied"];
+
 export async function getBlogForEdit(id) {
   try {
     await connectMongoDB();
@@ -40,11 +43,8 @@ export async function getBlogForEdit(id) {
       };
     }
 
-    // Find blog
-    const blog = await Blog.findOne({
-      _id: id,
-      creatorBanned: { $ne: true },
-    }).lean();
+    // Find blog (owner check first, so other users learn nothing about it)
+    const blog = await Blog.findById(id).lean();
 
     if (!blog || blog.creator.toString() !== user._id.toString()) {
       return {
@@ -53,8 +53,25 @@ export async function getBlogForEdit(id) {
       };
     }
 
+    // Banned blogs (or blogs of a banned account) can't be edited
+    if (
+      blog.creatorBanned === true ||
+      blog.isBanned === true ||
+      blog.moderationStatus === "banned"
+    ) {
+      return {
+        success: false,
+        msg: "This blog is banned and can't be edited!",
+      };
+    }
+
+    // Published and "reviewing" blogs can be edited
+    // (a reviewing blog is hidden from the public, but the owner may fix it)
+    SPAM_FIELDS.forEach((field) => delete blog[field]);
+
     return {
       success: true,
+      isReviewing: blog.moderationStatus === "reviewing",
       data: JSON.parse(JSON.stringify(blog)),
     };
   } catch (error) {

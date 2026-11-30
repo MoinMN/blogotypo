@@ -7,6 +7,12 @@ import cloudinary from "@utils/cloudinary";
 import { getServerSession } from "next-auth";
 import { sanitizeBlogContent } from "@utils/blog/sanitizeBlogContent";
 import mongoose from "mongoose";
+import {
+  evaluateBlogSpam,
+  buildModerationFields,
+  applySpamStrike,
+  stripSpamFields,
+} from "@actions/blog/spamModeration";
 
 // Get authenticated user
 async function getAuthenticatedUser() {
@@ -16,12 +22,19 @@ async function getAuthenticatedUser() {
     return { error: "Unauthorized!" };
   }
 
+  // isBanned must be selected, otherwise the ban check below never works
   const user = await User.findOne({
     email: session.user.email,
-  }).select("_id role");
+  }).select("_id role isBanned");
 
   if (!user) {
     return { error: "User not found!" };
+  }
+
+  if (user.isBanned) {
+    return {
+      error: "Your account has been permanently banned. You cannot manage blogs.",
+    };
   }
 
   return { user };
@@ -175,6 +188,21 @@ function canManageBlog(blog, user) {
   );
 }
 
+// Message shown to the owner after create / update
+function getModerationMessage(status, accountBanned, doneText) {
+  if (status === "banned") {
+    return accountBanned
+      ? "Your blog was flagged as spam and your account has been banned."
+      : "Your blog was flagged as spam and banned. Repeated spam will get your account banned.";
+  }
+
+  if (status === "reviewing") {
+    return "Your blog was saved, but it is hidden while we review it.";
+  }
+
+  return doneText;
+}
+
 // ---------------- CREATE BLOG ---------------- //
 
 export async function createBlog(formData) {
@@ -188,6 +216,14 @@ export async function createBlog(formData) {
     }
 
     const blogData = await parseBlogFormData(formData);
+
+    // published (< 30) | reviewing (30-59) | banned (>= 60)
+    const spam = await evaluateBlogSpam({
+      title: blogData.title,
+      content: blogData.content,
+      categories: blogData.categories,
+    });
+
     const file = formData.get("thumbnail_image");
 
     const uploadResponse = await uploadThumbnail(file);
@@ -201,7 +237,21 @@ export async function createBlog(formData) {
       slug,
       content: blogData.content,
       thumbnail_image: uploadResponse.secure_url,
+      spamStrikeApplied: false,
+
+      // moderationStatus, isBanned, banReason, spamScore, spamReasons, spamDetectedAt
+      ...buildModerationFields(spam),
     });
+
+    // A banned blog is a strike. 3 strikes ban the account.
+    let accountBanned = false;
+
+    if (spam.status === "banned") {
+      ({ accountBanned } = await applySpamStrike({
+        blogId: newBlog._id,
+        creatorId: user._id,
+      }));
+    }
 
     const populatedBlog = await Blog.findById(newBlog._id)
       .populate({
@@ -213,8 +263,10 @@ export async function createBlog(formData) {
 
     return {
       success: true,
-      msg: "Blog Created Successfully!",
-      newBlog: JSON.parse(JSON.stringify(populatedBlog)),
+      msg: getModerationMessage(spam.status, accountBanned, "Blog Created Successfully!"),
+      moderationStatus: spam.status,
+      accountBanned,
+      newBlog: JSON.parse(JSON.stringify(stripSpamFields(populatedBlog))),
     };
   } catch (error) {
     console.error("Error while creating blog:", error);
@@ -254,7 +306,28 @@ export async function updateBlog(formData) {
       };
     }
 
+    // Banned blogs (or blogs of a banned account) can't be edited, only deleted
+    if (
+      blog.creatorBanned === true ||
+      blog.isBanned === true ||
+      blog.moderationStatus === "banned"
+    ) {
+      return {
+        success: false,
+        msg: "This blog is banned and can't be edited!",
+      };
+    }
+
     const oldThumbnail = blog.thumbnail_image;
+    const currentStatus = blog.moderationStatus || "published";
+
+    // Score the NEW content
+    const spam = await evaluateBlogSpam({
+      title: blogData.title,
+      content: blogData.content,
+      categories: blogData.categories,
+      excludeBlogId: blog._id,
+    });
 
     if (file && typeof file.arrayBuffer === "function") {
       const uploadResponse = await uploadThumbnail(file);
@@ -269,6 +342,10 @@ export async function updateBlog(formData) {
     blog.categories = blogData.categories;
     blog.content = blogData.content;
 
+    // published / reviewing / banned, based on the new score.
+    // A reviewing blog that is now clean goes back to published.
+    blog.set(buildModerationFields(spam, currentStatus));
+
     await blog.save();
 
     // Delete old image only after successful save
@@ -277,6 +354,16 @@ export async function updateBlog(formData) {
       oldThumbnail !== blog.thumbnail_image
     ) {
       await deleteThumbnail(oldThumbnail);
+    }
+
+    // A blog edited into spam is a strike against its creator
+    let accountBanned = false;
+
+    if (blog.moderationStatus === "banned") {
+      ({ accountBanned } = await applySpamStrike({
+        blogId: blog._id,
+        creatorId: blog.creator,
+      }));
     }
 
     const updatedBlog = await Blog.findById(blog._id)
@@ -289,8 +376,10 @@ export async function updateBlog(formData) {
 
     return {
       success: true,
-      msg: "Blog Updated Successfully!",
-      updatedBlog: JSON.parse(JSON.stringify(updatedBlog)),
+      msg: getModerationMessage(blog.moderationStatus, accountBanned, "Blog Updated Successfully!"),
+      moderationStatus: blog.moderationStatus,
+      accountBanned,
+      updatedBlog: JSON.parse(JSON.stringify(stripSpamFields(updatedBlog))),
     };
   } catch (error) {
     console.error("Error while updating blog:", error);
@@ -333,6 +422,8 @@ export async function deleteBlog(blogId) {
 
     const thumbnail = blog.thumbnail_image;
 
+    // Banned blogs can be deleted. The strike stays on the user
+    // (spamStrikes), so deleting a banned blog doesn't erase it.
     await Blog.findByIdAndDelete(blogId);
 
     await deleteThumbnail(thumbnail);

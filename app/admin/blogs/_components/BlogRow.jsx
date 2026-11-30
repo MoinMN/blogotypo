@@ -91,6 +91,42 @@ const BlogRow = ({
       <CreatorBanBadge blog={blog} />
     </td>
 
+    <td className="px-3 py-2 !bg-transparent">
+      {blog?.isBanned ?
+        <span
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 cursor-pointer`}
+        >
+          Banned
+        </span>
+        :
+        <span
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400`}
+        >
+          Active
+        </span>
+      }
+    </td>
+
+    <td className="px-3 py-2 whitespace-nowrap !bg-transparent">
+      <span
+        title={`Moderation Status: ${blog?.moderationStatus}`}
+        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium cursor-help
+      ${blog?.moderationStatus === "published"
+            ? "bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            : blog?.moderationStatus === "reviewing"
+              ? "bg-blue-100 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"
+              : blog?.moderationStatus === "banned"
+                ? "bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                : "bg-gray-100 dark:bg-gray-500/10 text-gray-600 dark:text-gray-400"
+          }`}
+      >
+        {blog?.moderationStatus
+          ? blog.moderationStatus.charAt(0).toUpperCase() +
+          blog.moderationStatus.slice(1)
+          : "Unknown"}
+      </span>
+    </td>
+
     <td className="px-3 py-2 whitespace-nowrap !bg-transparent !text-gray-700 dark:!text-gray-300">
       {formatDateForAdmin(blog?.date)}
     </td>

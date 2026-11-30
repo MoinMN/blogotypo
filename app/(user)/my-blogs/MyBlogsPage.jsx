@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import BlogCard from "@components/BlogCard";
 import UniversalPagination from "@components/UniversalPagination";
 import MyBlogSkeleton, {
@@ -13,53 +14,131 @@ import {
   useDeleteMyBlogMutation,
 } from "@redux/services/myBlogsApi";
 
-// Banned blog: shown with a "Banned" tag. No link (can't be viewed), no edit.
-// The only action left is Delete.
-const BannedBlogCard = ({ blog, onDelete, deleting }) => (
-  <div className="flex items-center justify-between gap-3 bg-red-50/50 dark:bg-red-500/[0.04] border border-red-100 dark:border-red-500/20 rounded-2xl max-md:p-3 md:p-4">
-    <div className="flex items-center min-w-0 max-md:gap-2.5 md:gap-4">
-      {blog.thumbnail_image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={blog.thumbnail_image}
-          alt=""
-          className="object-cover rounded-xl grayscale opacity-60 shrink-0 max-md:w-14 max-md:h-14 md:w-24 md:h-20"
-        />
-      ) : (
-        <div className="rounded-xl bg-gray-100 dark:bg-gray-100/5 shrink-0 max-md:w-14 max-md:h-14 md:w-24 md:h-20" />
-      )}
+// Where a blog is edited. CHANGE THIS to your real edit route.
+const getEditHref = (blog) => `/dashboard/edit-blog/${blog.slug}`;
 
-      <div className="min-w-0">
-        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400 font-semibold uppercase tracking-wider max-md:text-[9px] md:text-[11px] max-md:px-2 md:px-2.5 py-0.5 mb-1">
-          <i className="fa-solid fa-ban" />
-          Banned
-        </span>
+// ── Moderation states ────────────────────────────────────────────────
+// account   -> the whole account is banned (creatorBanned)
+// banned    -> this blog was banned (isBanned / moderationStatus "banned")
+// reviewing -> flagged by the spam check, hidden until reviewed
+// Returns null for a normal, published blog.
+const getModeration = (blog) => {
+  if (blog.creatorBanned) {
+    return {
+      type: "account",
+      label: "Account banned",
+      note: "Your account is banned, so all your blogs are hidden.",
+    };
+  }
 
-        <h3 className="text-gray-500 dark:text-gray-400 font-semibold truncate max-md:text-sm md:text-base">
-          {blog.title}
-        </h3>
+  if (blog.isBanned || blog.moderationStatus === "banned") {
+    return {
+      type: "banned",
+      label: "Banned",
+      note: blog.banReason
+        ? `Reason: ${blog.banReason}`
+        : "This blog broke our Terms and Conditions and is hidden.",
+    };
+  }
 
-        <p className="text-gray-400 dark:text-gray-600 max-md:text-[10px] md:text-xs">
-          This blog is hidden and can&apos;t be viewed or edited.
-        </p>
+  if (blog.moderationStatus === "reviewing") {
+    return {
+      type: "reviewing",
+      label: "Under review",
+      note: "Our spam check flagged this blog, so it is hidden while we review it. You can edit it or delete it.",
+      canEdit: true, // owner may fix the blog while it is being reviewed
+    };
+  }
+
+  return null;
+};
+
+// full class names (not built dynamically) so Tailwind keeps them
+const MODERATION_STYLES = {
+  banned: {
+    card: "bg-red-50/50 dark:bg-red-500/[0.04] border-red-100 dark:border-red-500/20",
+    badge: "bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400",
+    icon: "fa-ban",
+  },
+  account: {
+    card: "bg-red-50/50 dark:bg-red-500/[0.04] border-red-100 dark:border-red-500/20",
+    badge: "bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400",
+    icon: "fa-user-slash",
+  },
+  reviewing: {
+    card: "bg-amber-50/60 dark:bg-amber-500/[0.04] border-amber-100 dark:border-amber-500/20",
+    badge: "bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400",
+    icon: "fa-hourglass-half",
+  },
+};
+
+// Moderated blog: shown with a status tag. It can't be viewed publicly.
+// Banned: Delete only. Under review: Edit + Delete.
+const ModeratedBlogCard = ({ blog, moderation, onDelete, deleting }) => {
+  const style = MODERATION_STYLES[moderation.type];
+
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 border rounded-2xl max-md:p-3 md:p-4 ${style.card}`}
+    >
+      <div className="flex items-center min-w-0 max-md:gap-2.5 md:gap-4">
+        {blog.thumbnail_image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={blog.thumbnail_image}
+            alt=""
+            className="object-cover rounded-xl grayscale opacity-60 shrink-0 max-md:w-14 max-md:h-14 md:w-24 md:h-20"
+          />
+        ) : (
+          <div className="rounded-xl bg-gray-100 dark:bg-gray-100/5 shrink-0 max-md:w-14 max-md:h-14 md:w-24 md:h-20" />
+        )}
+
+        <div className="min-w-0">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full font-semibold uppercase tracking-wider max-md:text-[9px] md:text-[11px] max-md:px-2 md:px-2.5 py-0.5 mb-1 ${style.badge}`}
+          >
+            <i className={`fa-solid ${style.icon}`} />
+            {moderation.label}
+          </span>
+
+          <h3 className="text-gray-500 dark:text-gray-400 font-semibold truncate max-md:text-sm md:text-base">
+            {blog.title}
+          </h3>
+
+          <p className="text-gray-400 dark:text-gray-600 break-words max-md:text-[10px] md:text-xs">
+            {moderation.note}
+          </p>
+        </div>
+      </div>
+
+      <div className="shrink-0 flex max-md:flex-col md:flex-row md:items-center max-md:gap-1.5 md:gap-2">
+        {moderation.canEdit && (
+          <Link
+            href={getEditHref(blog)}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 font-medium no-underline transition-colors max-md:px-2.5 max-md:py-1.5 max-md:text-[11px] md:px-4 md:py-2 md:text-sm"
+          >
+            <i className="fa-solid fa-pen" />
+            Edit
+          </Link>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onDelete(blog)}
+          disabled={deleting}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed max-md:px-2.5 max-md:py-1.5 max-md:text-[11px] md:px-4 md:py-2 md:text-sm"
+        >
+          {deleting ? (
+            <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <i className="fa-solid fa-trash" />
+          )}
+          Delete
+        </button>
       </div>
     </div>
-
-    <button
-      type="button"
-      onClick={() => onDelete(blog)}
-      disabled={deleting}
-      className="shrink-0 flex items-center gap-1.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed max-md:px-2.5 max-md:py-1.5 max-md:text-[11px] md:px-4 md:py-2 md:text-sm"
-    >
-      {deleting ? (
-        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-      ) : (
-        <i className="fa-solid fa-trash" />
-      )}
-      Delete
-    </button>
-  </div>
-);
+  );
+};
 
 const MyBlogsPage = () => {
   const { showAlert } = useUI();
@@ -128,7 +207,7 @@ const MyBlogsPage = () => {
 
           <button
             type="button"
-            onClick={refetch}
+            onClick={() => refetch()}
             className="rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-medium transition-colors max-md:px-3 max-md:py-1.5 max-md:text-xs md:px-4 md:py-2 md:text-sm"
           >
             Try again
@@ -172,11 +251,15 @@ const MyBlogsPage = () => {
         {/* Right */}
         <div className="flex items-center max-md:gap-1.5 md:gap-2">
 
-          <label className="text-gray-500 dark:text-gray-400 max-md:text-[10px] md:text-sm whitespace-nowrap">
+          <label
+            htmlFor="my-blogs-per-page"
+            className="text-gray-500 dark:text-gray-400 max-md:text-[10px] md:text-sm whitespace-nowrap"
+          >
             Per Page
           </label>
 
           <select
+            id="my-blogs-per-page"
             value={itemsPerPage}
             onChange={(e) => {
               setPage(1);
@@ -233,11 +316,14 @@ const MyBlogsPage = () => {
               ? [...Array(Math.min(itemsPerPage, 5))].map((_, i) => (
                 <BlogBoxSkeleton key={i} />
               ))
-              : blogs.map((blog) =>
-                blog.isBanned ? (
-                  <BannedBlogCard
+              : blogs.map((blog) => {
+                const moderation = getModeration(blog);
+
+                return moderation ? (
+                  <ModeratedBlogCard
                     key={blog._id}
                     blog={blog}
+                    moderation={moderation}
                     onDelete={handleDelete}
                     deleting={deletingId === blog._id}
                   />
@@ -248,8 +334,8 @@ const MyBlogsPage = () => {
                     copiedLinkTitle={copiedLinkTitle}
                     setCopiedLinkTitle={setCopiedLinkTitle}
                   />
-                )
-              )}
+                );
+              })}
           </div>
 
           {/* ── Pagination ── */}

@@ -2,6 +2,7 @@
 
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getTopCreatorBlogs({ blogLimit = 3 } = {}) {
   try {
@@ -17,9 +18,7 @@ export async function getTopCreatorBlogs({ blogLimit = 3 } = {}) {
 
     await connectMongoDB();
 
-    const blogs = await Blog.find({
-      creatorBanned: { $ne: true },
-    })
+    const blogs = await Blog.find(PUBLIC_FILTER)
       .populate({
         path: "creator",
         match: { top_creator: true },

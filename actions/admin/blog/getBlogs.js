@@ -36,6 +36,8 @@ export async function getBlogs(params = {}) {
             slug: 1,
             creator: 1,
             creatorBanned: 1,
+            isBanned: 1,
+            moderationStatus: 1,
             viewsCount: { $size: { $ifNull: ["$viewedBy", []] } },
             reviewsCount: { $size: { $ifNull: ["$reviews", []] } },
           },

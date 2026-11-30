@@ -3,6 +3,7 @@
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getLatestBlogs({ blogId = null, blogLimit = 3 } = {}) {
   try {
@@ -20,7 +21,7 @@ export async function getLatestBlogs({ blogId = null, blogLimit = 3 } = {}) {
 
     const safeLimit = Math.min(limit, 50);
 
-    const query = { creatorBanned: { $ne: true } };
+    const query = { ...PUBLIC_FILTER };
 
     if (blogId) {
       if (!mongoose.isValidObjectId(blogId)) {

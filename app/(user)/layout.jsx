@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Nav from "../../components/Nav";
 import Sidebar from "./_components/Sidebar";
 import Footer from "@components/Footer";
-import useIsTWA from "@lib/useIsTWA";
+import useIsTWA from "@hooks/useIsTWA";
 
 const UserLayout = ({ children }) => {
   const sidebarRef = useRef(null);

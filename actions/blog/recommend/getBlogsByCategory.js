@@ -2,6 +2,7 @@
 
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getBlogsByCategory({
   blogLimit = 3,
@@ -22,11 +23,7 @@ export async function getBlogsByCategory({
     await connectMongoDB();
 
     const blogsByCategory = await Blog.aggregate([
-      {
-        $match: {
-          creatorBanned: { $ne: true },
-        },
-      },
+      { $match: PUBLIC_FILTER },
       {
         $addFields: {
           viewsCount: {

@@ -1,5 +1,5 @@
 import { Schema, model, models } from "mongoose";
-import getISTTime from '@lib/time-ist';
+import getISTTime from '@utils/time-ist';
 
 const OTPSchema = new Schema({
   email: {

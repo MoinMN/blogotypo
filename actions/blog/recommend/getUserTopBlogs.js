@@ -3,6 +3,7 @@
 import Blog from "@models/blog";
 import connectMongoDB from "@utils/database";
 import mongoose from "mongoose";
+import PUBLIC_FILTER from "../publicBlogFilter";
 
 export async function getUserTopBlogs({
   userId,
@@ -48,7 +49,7 @@ export async function getUserTopBlogs({
 
     const matchStage = {
       creator: new mongoose.Types.ObjectId(userId),
-      creatorBanned: { $ne: true }
+      ...PUBLIC_FILTER
     };
 
     if (blogId) {
