@@ -52,15 +52,36 @@ export async function getBannedBlogsCount() {
 export async function cleanBannedBlogs() {
   try {
     const auth = await verifyAdmin();
+
     if (!auth?.success) {
       return { success: false, msg: "Unauthorized access." };
     }
 
     await connectMongoDB();
 
+    const BATCH_SIZE = 300;
+
+    // Fetch only 300 banned blogs per request
     const bannedBlogs = await Blog.find({
       $or: [{ moderationStatus: "banned" }, { isBanned: true }],
-    }).select("_id thumbnail_image");
+    })
+      .select("_id thumbnail_image")
+      .sort({ _id: 1 })
+      .limit(BATCH_SIZE)
+      .lean();
+
+    if (!bannedBlogs.length) {
+      return {
+        success: true,
+        deletedBlogs: 0,
+        deletedImages: 0,
+        failedBlogs: 0,
+        failedImages: 0,
+        remaining: 0,
+        hasMore: false,
+        msg: "No banned blogs remaining.",
+      };
+    }
 
     let deletedBlogs = 0;
     let deletedImages = 0;
@@ -85,7 +106,11 @@ export async function cleanBannedBlogs() {
               continue;
             }
           } catch (error) {
-            console.error("Cloudinary deletion failed:", error);
+            console.error(
+              `Cloudinary deletion failed for blog ${blog._id}:`,
+              error
+            );
+
             failedImages++;
             failedBlogs++;
             continue;
@@ -96,6 +121,8 @@ export async function cleanBannedBlogs() {
 
         if (result.deletedCount === 1) {
           deletedBlogs++;
+        } else {
+          failedBlogs++;
         }
       } catch (error) {
         console.error(`Failed to clean blog ${blog._id}:`, error);
@@ -113,14 +140,20 @@ export async function cleanBannedBlogs() {
       }
     }
 
+    // Check whether any banned blogs remain
+    const remaining = await Blog.countDocuments({
+      $or: [{ moderationStatus: "banned" }, { isBanned: true }],
+    });
+
     return {
       success: true,
       deletedBlogs,
       deletedImages,
       failedBlogs,
       failedImages,
-      remaining: bannedBlogs.length - deletedBlogs,
-      msg: `${deletedBlogs} banned blog(s) deleted successfully.`,
+      remaining,
+      hasMore: remaining > 0,
+      msg: `${deletedBlogs} banned blog(s) deleted in this batch.`,
     };
   } catch (error) {
     console.error("Clean banned blogs error:", error);

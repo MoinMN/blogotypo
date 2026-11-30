@@ -45,19 +45,44 @@ const CleanBlogsPage = () => {
     setError("");
     setResult(null);
 
-    try {
-      const response = await cleanBannedBlogs();
+    const totals = {
+      deletedBlogs: 0,
+      deletedImages: 0,
+      failedBlogs: 0,
+      failedImages: 0,
+      remaining: count,
+    };
 
-      if (!response.success) {
-        setError(response.msg || "Cleanup failed.");
-        return;
+    try {
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await cleanBannedBlogs();
+
+        if (!response.success) {
+          throw new Error(response.msg || "Cleanup failed.");
+        }
+
+        totals.deletedBlogs += response.deletedBlogs;
+        totals.deletedImages += response.deletedImages;
+        totals.failedBlogs += response.failedBlogs;
+        totals.failedImages += response.failedImages;
+        totals.remaining = response.remaining;
+
+        hasMore = response.hasMore;
+
+        setResult({ ...totals });
+
+        // Stop if a batch made no progress, avoiding an infinite loop.
+        if (hasMore && response.deletedBlogs === 0) {
+          break;
+        }
       }
 
-      setResult(response);
       await fetchCount();
     } catch (err) {
       console.error(err);
-      setError("Something went wrong during cleanup.");
+      setError(err.message || "Something went wrong during cleanup.");
     } finally {
       setCleaning(false);
     }
